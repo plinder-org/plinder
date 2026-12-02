@@ -249,14 +249,16 @@ def query_protein_nucleic_acid_contacts(
     release = release or PlinderRelease()
     values = [entry_pdb_ids] if isinstance(entry_pdb_ids, str) else entry_pdb_ids
     entries = sorted({entry.strip().lower() for entry in values})
-    paths: list[str] = []
-    if entries:
-        available = set(release.pna_contact_shard_ids())
-        requested = {entry[1:3] for entry in entries} & available
-        paths = [
-            str(release.fetch("protein_nucleic_acid_contact_shard", shard=shard))
-            for shard in sorted(requested)
+    paths = (
+        [
+            str(path)
+            for path in release.fetch_pna_contact_shards(
+                shards={entry[1:3] for entry in entries}
+            )
         ]
+        if entries
+        else []
+    )
     if not paths:
         return _with_assembly_ids(
             pd.DataFrame(columns=list(_CONTACT_TYPES)).astype(_CONTACT_TYPES), "", ""
