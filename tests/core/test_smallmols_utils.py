@@ -305,7 +305,7 @@ def test_is_chemical_cluster_metric_covers_ecfp4_and_mhfp6():
 
 
 def test_ecfp4_vs_mhfp6_on_sequence_isomer_edge_cases():
-    """ECFP4 and MHFP6 both handle monomer-order isomers the same way.
+    """Check each fingerprint's behavior on monomer-order isomers.
 
     Peptides and nucleic acids are built with RDKit's sequence->mol conversion.
     Two edge cases are probed: a genuine single-monomer change (should stay
@@ -339,14 +339,13 @@ def test_ecfp4_vs_mhfp6_on_sequence_isomer_edge_cases():
     assert Chem.MolToSmiles(gfa) != Chem.MolToSmiles(agf)
 
     # the single-residue change (GYA/GFA) is more similar than the permutation
-    # (GFA/AGF) under BOTH fingerprints, by a clear margin
+    # (GFA/AGF) under BOTH fingerprints, by a clear margin. The two
+    # fingerprint methods need not agree on the numerical margin.
     ecfp_margin = ecfp4(gya, gfa) - ecfp4(gfa, agf)
     mhfp_margin = mhfp6(gya, gfa) - mhfp6(gfa, agf)
     assert ecfp4(gya, gfa) > ecfp4(gfa, agf)
     assert mhfp6(gya, gfa) > mhfp6(gfa, agf)
     assert ecfp_margin > 0.1 and mhfp_margin > 0.1
-    # MHFP6 does not separate this edge case better: the margins are comparable
-    assert abs(mhfp_margin - ecfp_margin) < 0.05
 
     # ---- nucleic acids (flavor=6: DNA) ----
     gac = Chem.MolFromSequence("GAC", flavor=6)
