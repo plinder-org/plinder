@@ -8,11 +8,77 @@ import pyarrow.parquet as pq
 from plinder.data.annotations.aggregate_annotations import Entry
 from plinder.data.annotations.cif_utils import read_mmcif_file
 from plinder.data.annotations.interface_utils import INTERFACE_ANNOTATION_SCHEMA
-from plinder.data.annotations.protein_utils import get_modified_residues
+from plinder.data.annotations.ligand_utils import Ligand
+from plinder.data.annotations.protein_utils import Chain, Residue, get_modified_residues
 from plinder.data.get_system_annotations import GetPlinderAnnotation
 from plinder.data.pipeline.collate import ENTRY_CHAIN_SCHEMA
 
 CIF_6M92 = "xx/pdb_00006m92/pdb_00006m92_xyz-enrich.cif.gz"
+
+
+def test_pocket_modifications_are_local_and_instance_aware(monkeypatch):
+    monkeypatch.setattr("plinder.data.annotations.ligand_utils.BINDING_AFFINITY", {})
+    receptor = Chain(
+        asym_id="R",
+        auth_id="Y",
+        entity_id="1",
+        chain_type_str="polypeptide(L)",
+        residues={
+            number: Residue(
+                chain="R",
+                index=number - 1,
+                number=number,
+                auth_number=str(number),
+                one_letter_code="X",
+                name=name,
+                chem_type="Peptide Linking",
+            )
+            for number, name in [(1, "ALA"), (2, "CRO"), (3, "MSE"), (9, "SEP")]
+        },
+        length=9,
+        num_unresolved_residues=5,
+        modified_residues=[
+            "2A:CRO:R:2>THR,TYR,GLY",
+            "3:MSE:R:3>MET",
+            "9:SEP:R:9>SER",
+            "1:MSE:R:1>MET",  # An unresolved alternative, not the selected ALA.
+        ],
+    )
+    ligand = Ligand(
+        pdb_id="test",
+        biounit_id="1",
+        asym_id="L",
+        instance=1,
+        neighboring_residues={"1.R": [1, 2, 2], "2.R": [2]},
+        interacting_residues={"1.R": [2, 3]},
+    )
+    expected = [
+        "2A:CRO:1.R:2>THR,TYR,GLY",
+        "2A:CRO:2.R:2>THR,TYR,GLY",
+        "3:MSE:1.R:3>MET",
+    ]
+    assert ligand.get_pocket_modifications({"R": receptor}) == expected
+    # Exercise the flat export, independent of chain-summary formatting.
+    monkeypatch.setattr(Ligand, "format_chains", lambda *_args: {})
+    monkeypatch.setattr(Ligand, "format_residues", lambda *_args: {})
+    chains = {"R": receptor, "L": receptor.model_copy(update={"asym_id": "L"})}
+    row = ligand.format(chains)
+    assert row["ligand_pocket_modified_residues"] == expected
+    assert row["ligand_pocket_num_modified_residues"] == 3
+    descriptions = {
+        name: dtype for name, dtype, _ in Ligand.document_properties("ligand")
+    }
+    assert descriptions["ligand_pocket_modified_residues"] == "list[str]"
+    assert descriptions["ligand_pocket_num_modified_residues"] == "int"
+    # A modified chain with no modified pocket positions must not be flagged.
+    ligand = Ligand(
+        pdb_id="test",
+        biounit_id="1",
+        asym_id="L",
+        instance=1,
+        neighboring_residues={"1.R": [1]},
+    )
+    assert ligand.get_pocket_modifications(chains) == []
 
 
 def test_modified_residues_come_from_seqres_with_deposited_parent(test_dir):

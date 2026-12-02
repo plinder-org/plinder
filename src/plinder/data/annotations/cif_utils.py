@@ -25,6 +25,7 @@ import biotite.structure.io.pdbx as pdbx
 import numpy as np
 from rdkit import Chem
 
+from plinder.core.structure.atoms import residue_one_letter_code
 from plinder.core.structure.smallmols_utils import (
     mol_assigned_bond_orders_by_template,
 )
@@ -497,6 +498,93 @@ def get_unit_cell_with_altloc(
     return atoms
 
 
+def get_entity_sequences(
+    block: pdbx.CIFBlock, column: str = "pdbx_seq_one_letter_code_can"
+) -> dict[str, str]:
+    """Polymer sequences by entity, with canonical positions anchored to SEQRES.
+
+    Canonical strings from the deposition may expand one monomer (e.g. CRO)
+    into multiple characters. Build one character per entity_poly_seq.num;
+    conflicting microheterogeneous alternatives and absent positions use X.
+    Preserve deposited canonical letters when they can be matched unambiguously
+    to positions. Noncanonical columns are kept apart from whitespace removal.
+    """
+    if "entity_poly" not in block:
+        return {}
+    entity_poly = block["entity_poly"]
+    if not {"entity_id", column}.issubset(entity_poly):
+        return {}
+    sequences = {
+        str(entity): "".join(str(sequence).replace(";", "").split())
+        for entity, sequence in zip(
+            entity_poly["entity_id"].as_array(), entity_poly[column].as_array()
+        )
+    }
+    if column != "pdbx_seq_one_letter_code_can":
+        return sequences
+    deposited = sequences.copy()
+    # Coordinate-only/minimal CIFs may omit entity_poly_seq. When available,
+    # unexpanded (CCD) tokens still delimit one residue position each.
+    if "pdbx_seq_one_letter_code" in entity_poly:
+        for entity, raw in zip(
+            entity_poly["entity_id"].as_array(str),
+            entity_poly["pdbx_seq_one_letter_code"].as_array(str),
+        ):
+            raw = "".join(raw.replace(";", "").split())
+            tokens = re.findall(r"\([^()]+\)|[A-Za-z]", raw)
+            if "".join(tokens) == raw and tokens:
+                codes = [
+                    residue_one_letter_code(token[1:-1])
+                    if token.startswith("(")
+                    else token
+                    for token in tokens
+                ]
+                canonical = deposited[entity]
+                if len(canonical) == len(codes):
+                    codes = [
+                        letter if code != "X" and letter.isalpha() else code
+                        for letter, code in zip(canonical, codes)
+                    ]
+                sequences[entity] = "".join(codes)
+    if "entity_poly_seq" not in block:
+        return sequences
+    monomers = block["entity_poly_seq"]
+    if not {"entity_id", "num", "mon_id"}.issubset(monomers):
+        return sequences
+    positions: dict[str, dict[int, set[str]]] = {}
+    invalid_entities: set[str] = set()
+    for entity, label, comp_id in zip(
+        monomers["entity_id"].as_array(str),
+        monomers["num"].as_array(str),
+        monomers["mon_id"].as_array(str),
+    ):
+        if not label.isdecimal() or int(label) < 1:
+            invalid_entities.add(entity)
+            continue
+        positions.setdefault(entity, {}).setdefault(int(label), set()).add(
+            residue_one_letter_code(comp_id)
+        )
+    for entity, residues in positions.items():
+        if entity not in sequences or entity in invalid_entities:
+            continue
+        length = max(residues)
+        codes = ["X"] * length
+        canonical = deposited[entity]
+        for number, options in residues.items():
+            if len(options) != 1:
+                continue
+            code = next(iter(options))
+            if (
+                code != "X"
+                and len(canonical) == length
+                and canonical[number - 1].isalpha()
+            ):
+                code = canonical[number - 1]
+            codes[number - 1] = code
+        sequences[entity] = "".join(codes)
+    return sequences
+
+
 def get_label_asym_sequences(
     block: pdbx.CIFBlock, column: str = "pdbx_seq_one_letter_code_can"
 ) -> dict[str, str]:
@@ -507,8 +595,9 @@ def get_label_asym_sequences(
     block : pdbx.CIFBlock
         Source mmCIF data block.
     column : str
-        ``entity_poly`` sequence column; the default is the canonical one-letter
-        code, ``pdbx_seq_one_letter_code`` keeps modified residues as ``(CCD)``.
+        ``entity_poly`` sequence column. The default returns one character per
+        SEQRES position (multi-letter CCD codes become X);
+        ``pdbx_seq_one_letter_code`` keeps modified residues as ``(CCD)``.
 
     Returns
     -------
@@ -532,13 +621,7 @@ def get_label_asym_sequences(
     if not {"entity_id", column}.issubset(entity_poly):
         return {}
 
-    entity_sequences = {
-        str(entity_id): "".join(str(sequence).replace(";", "").split())
-        for entity_id, sequence in zip(
-            entity_poly["entity_id"].as_array(),
-            entity_poly[column].as_array(),
-        )
-    }
+    entity_sequences = get_entity_sequences(block, column)
     return {
         str(asym_id): entity_sequences[str(entity_id)]
         for asym_id, entity_id in zip(

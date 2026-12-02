@@ -2,14 +2,41 @@
 # Distributed under the terms of the Apache License 2.0
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 
 import pandas as pd
+import pyarrow as pa
 
 from plinder.core.index.query import query_table
 from plinder.core.release import PlinderRelease
-from plinder.core.scores.query import Filter, Filters, query_score_table
+from plinder.core.scores.query import (
+    Filter,
+    Filters,
+    iter_score_batches,
+    query_score_table,
+)
 from plinder.core.utils.dec import timeit
+
+
+def iter_ligand_similarity(
+    *,
+    columns: list[str] | None = None,
+    filters: Filters = None,
+    release: PlinderRelease | None = None,
+    batch_size: int = 65_536,
+    allow_full_scan: bool = False,
+    use_threads: bool = True,
+) -> Generator[pa.RecordBatch, None, None]:
+    """Stream directed ligand-pair scores; see :func:`iter_score_batches`."""
+    return iter_score_batches(
+        "ligand_similarity_scores",
+        release=release,
+        columns=columns,
+        filters=filters,
+        batch_size=batch_size,
+        allow_full_scan=allow_full_scan,
+        use_threads=use_threads,
+    )
 
 
 def _ligand_ids(values: Iterable[int | str]) -> set[int]:

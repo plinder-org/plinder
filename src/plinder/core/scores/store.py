@@ -12,8 +12,9 @@ import base64
 import hashlib
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pandas as pd
 import pyarrow as pa
@@ -88,14 +89,27 @@ def _to_pandas(table: pa.Table, partition_dictionaries: dict[str, str]) -> pd.Da
     return result
 
 
-def read_partitioned_scores(
+class ScoreShardSelection(NamedTuple):
+    root: Path
+    relatives: list[str]
+    schema: pa.Schema
+    dictionaries: dict[str, str]
+
+    def iter_datasets(self, release: PlinderRelease) -> Iterator[ds.Dataset]:
+        """Fetch one selected score shard at a time."""
+        for relative in self.relatives:
+            paths = _files(self.root, [relative], release)
+            yield ds.dataset(paths, format="parquet", schema=self.schema)
+
+
+def select_score_shards(
     release: PlinderRelease,
     artifact: str,
     *,
     columns: list[str] | None,
     filters: Any,
-) -> pd.DataFrame | None:
-    """Return None only when this release has no partitioned export yet."""
+) -> ScoreShardSelection | None:
+    """Plan routed score shards without fetching their data."""
     try:
         manifest_path = release.fetch("score_store_manifest", artifact=artifact)
     except FileNotFoundError:
@@ -106,16 +120,16 @@ def read_partitioned_scores(
     schema = pa.ipc.read_schema(pa.BufferReader(base64.b64decode(manifest["schema"])))
     partition_dictionaries = manifest.get("partition_dictionaries", {})
     # Bind filters/columns against the schema even if no shard matches.
-    expression = pq.filters_to_expression(filters)
+    expression = pq.filters_to_expression(filters) if filters else None
     empty = ds.dataset(pa.Table.from_batches([], schema=schema))
-    empty_result = _to_pandas(
-        empty.to_table(columns=columns, filter=expression), partition_dictionaries
-    )
+    empty.scanner(columns=columns, filter=expression)
     query_keys, target_keys = SCORE_KEYS[artifact]
     numeric = artifact == "ligand_scores"
     data: dict[str, list[str]] = manifest["data"]
     targets: dict[str, list[str]] = manifest["targets"]
-    branches = [filters] if isinstance(filters[0], tuple) else filters
+    branches = (
+        ([filters] if isinstance(filters[0], tuple) else filters) if filters else [[]]
+    )
     selected: set[str] = set()
     index_cache: dict[str, pd.DataFrame] = {}
     for branch in branches:
@@ -153,12 +167,28 @@ def read_partitioned_scores(
             buckets &= matching
         selected.update(buckets)
     relatives = [path for bucket in sorted(selected) for path in data[bucket]]
-    paths = _files(manifest_path.parent, relatives, release)
-    if not paths:
-        return empty_result
+    return ScoreShardSelection(
+        manifest_path.parent, relatives, schema, partition_dictionaries
+    )
+
+
+def read_partitioned_scores(
+    release: PlinderRelease,
+    artifact: str,
+    *,
+    columns: list[str] | None,
+    filters: Any,
+) -> pd.DataFrame | None:
+    """Read routed scores; return None only when no partitioned export exists."""
+    selection = select_score_shards(release, artifact, columns=columns, filters=filters)
+    if selection is None:
+        return None
+    paths = _files(selection.root, selection.relatives, release)
+    if paths:
+        dataset = ds.dataset(paths, format="parquet", schema=selection.schema)
+    else:
+        dataset = ds.dataset(pa.Table.from_batches([], schema=selection.schema))
+    expression = pq.filters_to_expression(filters) if filters else None
     return _to_pandas(
-        ds.dataset(paths, format="parquet", schema=schema).to_table(
-            columns=columns, filter=expression
-        ),
-        partition_dictionaries,
+        dataset.to_table(columns=columns, filter=expression), selection.dictionaries
     )

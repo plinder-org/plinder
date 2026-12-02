@@ -152,7 +152,11 @@ single query and selects the required relationships from those columns.
 - `system_validation`: ligand and pocket validation summaries for each
   system;
 - `entry_chains`: one polymer chain in a PDB entry, including
-  `chain_unresolved_fraction` (unresolved residues / SEQRES length, from 0 to 1);
+  `chain_unresolved_fraction` (unresolved residues / SEQRES length, from 0 to 1).
+  `chain_sequence` has one character per SEQRES position; multi-letter CCD
+  codes such as CRO's `TYG` are represented by one `X`, not three positions.
+  `chain_sequence_noncanonical` and `chain_modified_residues` preserve the
+  modification identity and parent annotations;
 - `entry_biounit_chains`: one chain instance in a biological assembly;
 - `entry_metadata`: experimental and entry-validation metadata;
 - `entry_sources`: the source mmCIF revision used for the release;
@@ -177,6 +181,20 @@ single query and selects the required relationships from those columns.
 - `interface_representatives`: representative full interfaces;
 - `interface_half_representatives`: representative interface sides;
 - `interface_clusters`: protein-interface cover labels.
+
+Pocket modifications are recorded per ligand, independently of optional system
+grouping: `ligand_pocket_modified_residues` lists modified residues in the union
+of its neighboring and interacting pocket residues, and
+`ligand_pocket_num_modified_residues` gives the count. Assembly copies remain
+distinct; modifications elsewhere in a receptor chain do not flag its pocket.
+The list preserves author numbering, component identity, instance-chain ID,
+label sequence position, parent and deposited details. During annotation,
+`Ligand.get_pocket_modifications(chains)` returns the same list. These annotations
+do not automatically exclude modified pockets.
+
+For example, select pockets without modified residues using
+`filters=[("ligand_pocket_num_modified_residues", "==", 0)]` on the `annotation`
+table when the release contains these columns.
 
 Per-ligand validation is available directly through `query_table()` without
 loading or joining system summaries:
@@ -365,6 +383,28 @@ interface table with `iface1_qcov`, `iface2_qcov`, and their combined
 scores of at least 30 between individual interface sides, identified by IDs ending
 in `::side=1` or `::side=2`. Use `query_interface_similarity()` or
 `query_half_interface_similarity()` to filter these tables from Python.
+
+### Streaming scores
+
+Use `iter_ligand_similarity()`, `iter_interface_similarity()`, or
+`iter_score_batches()` to read Arrow record batches instead of collecting the
+result as a DataFrame. Select only the columns and rows you need:
+
+```python
+from plinder.core.scores import iter_interface_similarity
+
+for batch in iter_interface_similarity(
+    columns=["query_system", "target_system", "similarity"],
+    filters=[("query_system", "==", query_interface_id)],
+):
+    process(batch)
+```
+
+With a partitioned score store, the same filters route the query to relevant
+shards, which are downloaded one at a time as iteration proceeds. Close the
+iterator to stop without downloading the remaining shards. Older releases
+without the score store still fetch the legacy artifact before scanning.
+Unfiltered iteration requires an explicit `allow_full_scan=True`.
 
 (representative-cover-reference)=
 

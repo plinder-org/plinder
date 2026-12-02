@@ -22,6 +22,7 @@ from statistics import median
 from typing import Any, Callable, Collection, Mapping, TypeVar
 
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from plinder.core.utils.files import write_json_atomic
@@ -47,6 +48,8 @@ LIGAND_ANNOTATION_COLUMNS = {
     "ligand_contact_area_values",
     "ligand_unresolved_atoms",
     "ligand_pocket_unresolved_atoms",
+    "ligand_pocket_modified_residues",
+    "ligand_pocket_num_modified_residues",
     "ligand_is_subject_of_investigation",
 }
 
@@ -820,7 +823,16 @@ def ingest_one_pdb(
             if not annotation.empty:
 
                 def write_entry_parquet() -> None:
-                    annotation.to_parquet(entry_parquet, index=False)
+                    table = pa.Table.from_pandas(annotation, preserve_index=False)
+                    column = "ligand_pocket_modified_residues"
+                    if column in table.column_names:
+                        # Entries with no modified pockets otherwise infer list<null>.
+                        table = table.set_column(
+                            table.schema.get_field_index(column),
+                            column,
+                            table[column].cast(pa.list_(pa.string())),
+                        )
+                    pq.write_table(table, entry_parquet)
 
                 _run_timed(
                     "write_entry_parquet",
