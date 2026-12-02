@@ -2,7 +2,7 @@
 name = "plinder"
 dynamic = ["version"]
 dependencies = [
-    "biotite >= 1.2",
+    "biotite >= 1.2,<2", # Peppr 0.13 still uses Biotite 1.x transformations.
     "numpy",
     "threadpoolctl>=3.6",
     "pandas",
