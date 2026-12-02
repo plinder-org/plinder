@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import biotite.structure as struc
 import numpy as np
@@ -10,8 +11,48 @@ from plinder.core import (
     PlinderRelease,
     protein_nucleic_acid_contacts,
     query_protein_nucleic_acid_assemblies,
+    query_protein_nucleic_acid_contacts,
+    query_table,
 )
 from plinder.data.annotations.cif_utils import read_mmcif_file
+
+
+@pytest.mark.parametrize("explicit_release", [True, False])
+def test_whole_contact_table_requires_manifest_shards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_release: bool
+) -> None:
+    import plinder.core.release as release_module
+    from plinder.core.utils import cpl
+
+    monkeypatch.setenv("PLINDER_OFFLINE", "true")
+    config = SimpleNamespace(data=SimpleNamespace(plinder_dir=tmp_path))
+    monkeypatch.setattr(release_module, "get_config", lambda: config)
+    monkeypatch.setattr(cpl, "get_config", lambda: config)
+    release = PlinderRelease(tmp_path if explicit_release else None)
+    manifest = release.path("protein_nucleic_acid_contact_manifest")
+    manifest.parent.mkdir()
+    directory = release.path("protein_nucleic_acid_contacts")
+    directory.mkdir()
+    pd.DataFrame({"shard": ["le", "xy"]}).to_parquet(manifest)
+    pd.DataFrame({"entry_pdb_id": ["2leb"]}).to_parquet(directory / "le.parquet")
+    pd.DataFrame({"entry_pdb_id": ["4zzz"]}).to_parquet(directory / "zz.parquet")
+
+    assert query_protein_nucleic_acid_contacts("2leb", release=release)[
+        "entry_pdb_id"
+    ].tolist() == ["2leb"]
+    with pytest.raises(FileNotFoundError, match=r"xy\.parquet"):
+        query_protein_nucleic_acid_contacts("3xyz", release=release)
+    with pytest.raises(FileNotFoundError, match=r"Incomplete.*xy\.parquet"):
+        query_table(
+            "protein_nucleic_acid_contacts",
+            filters=[("entry_pdb_id", "==", "3xyz")],
+            release=release,
+        )
+
+    pd.DataFrame({"entry_pdb_id": ["3xyz"]}).to_parquet(directory / "xy.parquet")
+    assert set(
+        query_table("protein_nucleic_acid_contacts", release=release)["entry_pdb_id"]
+    ) == {"2leb", "3xyz"}
 
 
 def test_contact_distances_and_atom_regions() -> None:
