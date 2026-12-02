@@ -6,7 +6,7 @@ from argparse import ArgumentParser
 from textwrap import dedent
 from time import time
 
-from plinder.core.release import RELEASE_PATHS, RELEASE_TABLES
+from plinder.core.release import RELEASE_PATHS, RELEASE_TABLES, PlinderRelease
 from plinder.core.utils import cpl
 from plinder.core.utils.config import get_config
 from plinder.core.utils.log import setup_logger
@@ -45,7 +45,7 @@ _DOWNLOAD_GROUPS = (
     ("canonical ligand archives", ("ligand_archives",), True),
     (
         "protein–nucleic-acid contacts",
-        ("protein_nucleic_acid_contacts", "protein_nucleic_acid_contact_manifest"),
+        ("protein_nucleic_acid_contact_manifest",),
         True,
     ),
     ("ligand similarities", ("ligand_scores",), True),
@@ -107,21 +107,19 @@ def download_plinder_cmd(args: list[str] | None = None) -> None:
             continue
         LOG.info(f"syncing {label}")
         for artifact_name in artifact_names:
+            if artifact_name == "protein_nucleic_acid_contact_manifest":
+                if not PlinderRelease().fetch_pna_contact_shards(
+                    optional=True, force_progress=large_download
+                ):
+                    LOG.info("skipping %s (not published for this release)", label)
+                continue
             artifact_path = RELEASE_PATHS[artifact_name]
             if "{" in artifact_path:
                 raise RuntimeError(
                     f"bulk download cannot resolve parameterized artifact "
                     f"{artifact_name}"
                 )
-            try:
-                cpl.get_plinder_path(rel=artifact_path, force_progress=large_download)
-            except FileNotFoundError:
-                if artifact_name not in {
-                    "protein_nucleic_acid_contacts",
-                    "protein_nucleic_acid_contact_manifest",
-                }:
-                    raise
-                LOG.info("skipping %s (not published for this release)", artifact_name)
+            cpl.get_plinder_path(rel=artifact_path, force_progress=large_download)
 
     t1 = time()
     total = t1 - t0

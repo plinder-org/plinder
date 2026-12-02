@@ -2,7 +2,9 @@
 # Distributed under the terms of the Apache License 2.0
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 
 from plinder.core.index import utils
@@ -170,3 +172,51 @@ def test_download_can_skip_large_artifact_groups(mock_cpl, monkeypatch):
     }
     assert requested
     assert large_paths.isdisjoint(requested)
+
+
+@pytest.mark.parametrize("export", ["absent", "partial", "complete"])
+def test_bulk_pna_download_requires_manifest_shards(tmp_path, monkeypatch, export):
+    import plinder.core.release as release_module
+    from plinder.core.utils import cpl
+
+    config = SimpleNamespace(
+        data=SimpleNamespace(plinder_dir=tmp_path, plinder_remote="https://example.org")
+    )
+    monkeypatch.setattr(utils, "get_config", lambda **kwargs: config)
+    monkeypatch.setattr(release_module, "get_config", lambda: config)
+    manifest_name = "protein_nucleic_acid_contact_manifest"
+    manifest_rel = utils.RELEASE_PATHS[manifest_name]
+    monkeypatch.setattr(utils, "_DOWNLOAD_GROUPS", (("PNA", (manifest_name,), True),))
+    manifest = tmp_path / manifest_rel
+    manifest.parent.mkdir()
+    if export != "absent":
+        pd.DataFrame({"shard": ["le", "xy"]}).to_parquet(manifest)
+
+    requested = []
+
+    def get_path(*, rel):
+        assert rel == manifest_rel
+        requested.append(rel)
+        return manifest
+
+    def download_paths(*, paths, force_progress):
+        assert force_progress
+        requested.extend(path.name for path in paths)
+        for path in paths:
+            if export == "partial" and path.name == "xy.parquet":
+                continue
+            path.parent.mkdir(exist_ok=True)
+            path.touch()
+
+    monkeypatch.setattr(cpl, "get_plinder_path", get_path)
+    monkeypatch.setattr(cpl, "download_paths", download_paths)
+    if export == "partial":
+        with pytest.raises(FileNotFoundError, match=r"Incomplete.*xy\.parquet"):
+            utils.download_plinder_cmd(["--yes"])
+    else:
+        utils.download_plinder_cmd(["--yes"])
+    assert requested == (
+        [manifest_rel]
+        if export == "absent"
+        else [manifest_rel, "le.parquet", "xy.parquet"]
+    )

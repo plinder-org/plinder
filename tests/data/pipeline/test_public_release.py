@@ -1,8 +1,10 @@
+from dataclasses import replace
 from pathlib import Path
 from shutil import copyfile
 
 import pandas as pd
 import pytest
+from biotite.structure.io import pdbx
 
 from plinder.core import query_protein_nucleic_acid_contacts, query_table
 from plinder.core.release import RELEASE_PATHS, PlinderRelease
@@ -77,8 +79,9 @@ def test_public_release_contains_only_reader_artifacts(tmp_path: Path) -> None:
         assert not (directory / "directed_set_cover/reductions").exists()
 
 
-def test_protein_nucleic_acid_contacts_build_publish_and_query(tmp_path: Path) -> None:
-    working, public, cif_root = (tmp_path / x for x in ("working", "public", "cifs"))
+@pytest.fixture
+def pna_inputs(tmp_path: Path) -> tuple[Path, Path, Path, pd.DataFrame]:
+    working, cif_root = (tmp_path / x for x in ("working", "cifs"))
     _working_release(working)
     index = working / "index"
     fixture = (
@@ -112,7 +115,17 @@ def test_protein_nucleic_acid_contacts_build_publish_and_query(tmp_path: Path) -
             "chain_asym_id": ["A", "B"],
         }
     ).to_parquet(index / "entry_biounit_chains.parquet")
+    return working, cif_root, src, metadata
 
+
+def test_protein_nucleic_acid_contacts_build_publish_and_query(
+    tmp_path: Path, pna_inputs: tuple[Path, Path, Path, pd.DataFrame]
+) -> None:
+    working, cif_root, _, metadata = pna_inputs
+    public = tmp_path / "public"
+    index = working / "index"
+    major = int(metadata["source_mmcif_major_revision"].item())
+    minor = int(metadata["source_mmcif_minor_revision"].item())
     assert list(contact_plan(working)) == ["le"]
     with pytest.raises(ValueError, match="missing=.*le"):
         finalize_contact_shards(working)
@@ -180,6 +193,84 @@ def test_protein_nucleic_acid_contacts_build_publish_and_query(tmp_path: Path) -
             "actual_minor": minor,
         }
     ]
+
+
+@pytest.mark.parametrize("minor_override", [False, True])
+def test_pna_shard_rejects_wrong_deposited_entry(
+    tmp_path: Path,
+    pna_inputs: tuple[Path, Path, Path, pd.DataFrame],
+    minor_override: bool,
+) -> None:
+    working, cif_root, source, _ = pna_inputs
+    cif = read_mmcif_file(source)
+    next(iter(cif.values()))["entry"]["id"] = pdbx.CIFColumn(["3XYZ"])
+    wrong = tmp_path / "wrong.cif"
+    cif.write(wrong)
+    [spec] = contact_plan(working)["le"]
+    overrides = None
+    if minor_override:
+        major, minor = spec.revision
+        overrides = {spec.entry: spec.revision}
+        spec = replace(spec, revision=(major, minor + 1))
+    shard = working / "candidate.parquet"
+    with pytest.raises(ValueError, match=r"_entry\.id '2leb'.*3XYZ"):
+        _write_shard(
+            shard,
+            cif_root,
+            [spec],
+            source_paths={"2leb": wrong},
+            source_revision_overrides=overrides,
+        )
+    assert not shard.exists()
+
+
+def test_selective_pna_build_only_plans_requested_shards(
+    pna_inputs: tuple[Path, Path, Path, pd.DataFrame],
+) -> None:
+    working, cif_root, _, _ = pna_inputs
+    for table in ("entry_chains", "entry_biounit_chains"):
+        path = working / "index" / f"{table}.parquet"
+        data = pd.read_parquet(path)
+        pd.concat([data, data.assign(entry_pdb_id="3xyz")]).to_parquet(path)
+    # An unrelated mixed assembly lacking a pin must not break this task.
+    with pytest.raises(ValueError, match="Missing source revision for 3xyz"):
+        contact_plan(working)
+    assert set(contact_plan(working, shards=["le"])) == {"le"}
+    assert [
+        path.stem for path in build_contact_shards(working, cif_root, shards=["le"])
+    ] == ["le"]
+    with pytest.raises(ValueError, match="No contact-plan shards.*zz"):
+        build_contact_shards(working, cif_root, shards=["zz"])
+
+
+def test_full_pna_build_retires_obsolete_shards(
+    pna_inputs: tuple[Path, Path, Path, pd.DataFrame],
+) -> None:
+    working, cif_root, _, _ = pna_inputs
+    [shard] = build_contact_shards(working, cif_root)
+    stale = shard.with_name("zz.parquet")
+    stale.touch()
+    unrelated = shard.with_name("notes.txt")
+    unrelated.touch()
+
+    build_contact_shards(working, cif_root, shards=["le"])
+    assert stale.is_file()
+
+    chains_path = working / "index" / "entry_chains.parquet"
+    chains = pd.read_parquet(chains_path)
+    chains.assign(chain_receptor_type="protein").to_parquet(chains_path)
+    [empty] = build_contact_shards(working, cif_root)
+    assert empty.stem == "empty"
+    assert not shard.exists() and not stale.exists()
+    assert pd.read_parquet(finalize_contact_shards(working))["shard"].tolist() == [
+        "empty"
+    ]
+
+    chains.to_parquet(chains_path)
+    assert build_contact_shards(working, cif_root) == [shard]
+    assert not empty.exists()
+    assert unrelated.is_file()
+    assert pd.read_parquet(finalize_contact_shards(working))["shard"].tolist() == ["le"]
 
 
 def test_public_release_allows_an_empty_monomer_universe(tmp_path: Path) -> None:

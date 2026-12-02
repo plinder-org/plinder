@@ -251,8 +251,7 @@ def query_protein_nucleic_acid_contacts(
     entries = sorted({entry.strip().lower() for entry in values})
     paths: list[str] = []
     if entries:
-        manifest = release.fetch("protein_nucleic_acid_contact_manifest")
-        available = set(pd.read_parquet(manifest, columns=["shard"])["shard"])
+        available = set(release.pna_contact_shard_ids())
         requested = {entry[1:3] for entry in entries} & available
         paths = [
             str(release.fetch("protein_nucleic_acid_contact_shard", shard=shard))

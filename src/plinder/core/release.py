@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from re import fullmatch
 from typing import Any
 
 from plinder.core.utils import cpl
@@ -285,6 +286,48 @@ class PlinderRelease:
                 f"PLINDER release artifact {name!r} is unavailable at {path}"
             )
         return path
+
+    def pna_contact_shard_ids(self, *, optional: bool = False) -> list[str]:
+        """Read the published PNA shard list, not the contents of the cache."""
+        import pyarrow.parquet as pq
+
+        try:
+            manifest = self.fetch("protein_nucleic_acid_contact_manifest")
+        except FileNotFoundError:
+            if optional:
+                return []
+            raise
+        shards = pq.read_table(manifest, columns=["shard"])["shard"].to_pylist()
+        if (
+            not shards
+            or any(
+                not isinstance(shard, str)
+                or fullmatch(r"[0-9a-z]{2}|empty", shard) is None
+                for shard in shards
+            )
+            or len(set(shards)) != len(shards)
+            or ("empty" in shards and len(shards) != 1)
+        ):
+            raise ValueError(f"Invalid PNA contact shard list in {manifest}")
+        return sorted(shards)
+
+    def fetch_pna_contact_shards(
+        self, *, optional: bool = False, force_progress: bool = False
+    ) -> list[Path]:
+        """Resolve every published PNA shard, or fail on an incomplete export."""
+        paths = [
+            self.path("protein_nucleic_acid_contact_shard", shard=shard)
+            for shard in self.pna_contact_shard_ids(optional=optional)
+        ]
+        if self.data_dir is None and paths:
+            cpl.download_paths(paths=paths, force_progress=force_progress)
+        missing = [path.name for path in paths if not path.is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"Incomplete PNA contact export: {len(missing)} listed shards "
+                f"are missing ({', '.join(missing[:5])})"
+            )
+        return paths
 
     def table(self, name: str) -> dict[str, Any]:
         """Return the path name, row description, and key for a release table."""

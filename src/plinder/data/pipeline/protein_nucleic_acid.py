@@ -78,8 +78,21 @@ class AssemblySpec:
     revision: tuple[int, int]
 
 
-def contact_plan(data_dir: Path) -> dict[str, list[AssemblySpec]]:
-    """Resolve mixed biological assemblies and their release-pinned revisions."""
+def contact_plan(
+    data_dir: Path, *, shards: Iterable[str] | None = None
+) -> dict[str, list[AssemblySpec]]:
+    """Resolve mixed assemblies and source revisions for the requested shards."""
+    requested = sorted(set(shards)) if shards is not None else None
+    if requested == []:
+        return {}
+    # "empty" is the sentinel for an entirely empty export, so checking it
+    # needs the global plan. Real shard filters run before the aggregation.
+    restrict_shards = requested is not None and "empty" not in requested
+    shard_filter = (
+        "WHERE substr(b.entry_pdb_id, 2, 2) IN (SELECT unnest(?))"
+        if restrict_shards
+        else ""
+    )
     release = PlinderRelease(data_dir)
     paths = [
         str(release.fetch(name))
@@ -87,7 +100,7 @@ def contact_plan(data_dir: Path) -> dict[str, list[AssemblySpec]]:
     ]
     with duckdb.connect(config={"threads": "2", "memory_limit": "1GB"}) as db:
         rows = db.execute(
-            """WITH polymers AS (
+            f"""WITH polymers AS (
                 SELECT b.entry_pdb_id, b.biounit_id,
                     list(DISTINCT b.chain_instance ORDER BY b.chain_instance)
                         FILTER (WHERE c.chain_receptor_type='protein') AS protein,
@@ -95,6 +108,7 @@ def contact_plan(data_dir: Path) -> dict[str, list[AssemblySpec]]:
                         FILTER (WHERE c.chain_receptor_type IN ('dna','rna','dna+rna')) AS nucleotide
                 FROM read_parquet(?) b
                 JOIN read_parquet(?) c USING(entry_pdb_id,chain_asym_id)
+                {shard_filter}
                 GROUP BY b.entry_pdb_id, b.biounit_id
             )
             SELECT p.entry_pdb_id, p.biounit_id, p.protein, p.nucleotide,
@@ -102,7 +116,7 @@ def contact_plan(data_dir: Path) -> dict[str, list[AssemblySpec]]:
             FROM polymers p LEFT JOIN read_parquet(?) s USING(entry_pdb_id)
             WHERE p.protein IS NOT NULL AND p.nucleotide IS NOT NULL
             ORDER BY p.entry_pdb_id, p.biounit_id""",
-            paths,
+            [*paths[:2], requested, paths[2]] if restrict_shards else paths,
         ).fetchall()
     plan: defaultdict[str, list[AssemblySpec]] = defaultdict(list)
     seen: set[tuple[str, str]] = set()
@@ -124,7 +138,12 @@ def contact_plan(data_dir: Path) -> dict[str, list[AssemblySpec]]:
             )
         )
     # Always publish a typed table, even for a release without mixed assemblies.
-    return dict(sorted(plan.items())) if plan else {"empty": []}
+    result = dict(sorted(plan.items()))
+    if not result and not restrict_shards:
+        result["empty"] = []
+    if requested is not None:
+        return {shard: result[shard] for shard in requested if shard in result}
+    return result
 
 
 def _shard_metadata(specs: list[AssemblySpec]) -> dict[bytes, bytes]:
@@ -174,7 +193,22 @@ def _write_shard(
                     else cif_root / entry[1:3] / pdb / f"{pdb}_xyz-enrich.cif.gz"
                 )
                 cif = read_mmcif_file(source)
-                revision = get_mmcif_revision(next(iter(cif.values())))
+                block = next(iter(cif.values()))
+                entry_ids = (
+                    block["entry"]["id"].as_array()
+                    if "entry" in block and "id" in block["entry"]
+                    else []
+                )
+                if (
+                    len(entry_ids) != 1
+                    or str(entry_ids[0]).strip().lower().removeprefix("pdb_0000")
+                    != entry
+                ):
+                    raise ValueError(
+                        f"{source}: expected mmCIF _entry.id {entry!r}, "
+                        f"found {list(entry_ids)!r}"
+                    )
+                revision = get_mmcif_revision(block)
                 for spec in entry_specs:
                     expected = overrides.get(entry, spec.revision)
                     if revision != expected:
@@ -239,16 +273,23 @@ def build_contact_shards(
     if not cif_root.is_dir():
         raise NotADirectoryError(cif_root)
     release = PlinderRelease(data_dir)
-    plan = contact_plan(data_dir)
-    requested = sorted(set(shards)) if shards is not None else list(plan)
-    unknown = set(requested).difference(plan)
+    requested = sorted(set(shards)) if shards is not None else None
+    plan = contact_plan(data_dir, shards=requested)
+    unknown = set(requested or ()).difference(plan)
     if unknown:
         raise ValueError(f"No contact-plan shards named {sorted(unknown)}")
     paths = []
-    for shard in requested:
+    for shard, specs in plan.items():
         path = release.path(_SHARD, shard=shard)
-        _write_shard(path, cif_root, plan[shard])
+        _write_shard(path, cif_root, specs)
         paths.append(path)
+    if requested is None:
+        expected = set(paths)
+        for obsolete in release.path(_DIRECTORY).glob("*.parquet"):
+            if obsolete not in expected and (
+                obsolete.is_file() or obsolete.is_symlink()
+            ):
+                obsolete.unlink()
     return paths
 
 
