@@ -152,7 +152,11 @@ single query and selects the required relationships from those columns.
 - `system_validation`: ligand and pocket validation summaries for each
   system;
 - `entry_chains`: one polymer chain in a PDB entry, including
-  `chain_unresolved_fraction` (unresolved residues / SEQRES length, from 0 to 1);
+  `chain_unresolved_fraction` (unresolved residues / SEQRES length, from 0 to 1).
+  `chain_sequence` has one character per SEQRES position; multi-letter CCD
+  codes such as CRO's `TYG` are represented by one `X`, not three positions.
+  `chain_sequence_noncanonical` and `chain_modified_residues` preserve the
+  modification identity and parent annotations;
 - `entry_biounit_chains`: one chain instance in a biological assembly;
 - `entry_metadata`: experimental and entry-validation metadata;
 - `entry_sources`: the source mmCIF revision used for the release;

@@ -639,6 +639,8 @@ def _resolved_protein_sequence(atoms: Any, *, context: str) -> str | None:
     import biotite.structure as struc
     from biotite.sequence import ProteinSequence
 
+    from plinder.core.structure.atoms import resn2seq
+
     try:
         sequences, _ = struc.to_sequence(atoms, allow_hetero=True)
     except (IndexError, TypeError, ValueError, struc.BadStructureError):
@@ -648,7 +650,11 @@ def _resolved_protein_sequence(atoms: Any, *, context: str) -> str | None:
     sequence = sequences[0]
     if not isinstance(sequence, ProteinSequence):
         return None
-    return _clean_protein_sequence(str(sequence), context=context)
+    # to_sequence() identifies the polymer type, but may expand composite CCD
+    # codes such as CRO -> TYG. The query mapping needs one character per residue.
+    return _clean_protein_sequence(
+        resn2seq(struc.get_residues(atoms)[1]), context=context
+    )
 
 
 def write_custom_query_files(

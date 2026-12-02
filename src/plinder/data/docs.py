@@ -93,8 +93,8 @@ DERIVED_COLUMN_DESCRIPTIONS = {
     ),
     "chain_uniprot_ids": "UniProt accessions mapped to the chain",
     "chain_sequence": (
-        "Full polymer sequence in one-letter code, keyed by the source "
-        "asymmetric-chain ID"
+        "Full polymer sequence with one character per SEQRES position, keyed "
+        "by the source asymmetric-chain ID; multi-letter CCD codes use X"
     ),
     "chain_unresolved_fraction": (
         "Fraction of SEQRES residues without coordinates: "

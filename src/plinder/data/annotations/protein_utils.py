@@ -13,6 +13,7 @@ import biotite.structure.io.pdbx as pdbx
 import numpy as np
 from pydantic import ConfigDict, Field
 
+from plinder.core.structure.atoms import residue_one_letter_code
 from plinder.core.utils.log import setup_logger
 from plinder.data.annotations.get_ligand_validation import (
     ResidueListValidation,
@@ -294,19 +295,19 @@ def get_atom_site_author_ids(
 
 def get_seqres_from_cif(block: pdbx.CIFBlock) -> dict[str, str]:
     """Extract SEQRES (one-letter sequences) per chain from CIF."""
+    from plinder.data.annotations.cif_utils import get_entity_sequences
+
     seqres: dict[str, str] = {}
     if "entity_poly" not in block:
         return seqres
     ep = block["entity_poly"]
-    if "pdbx_strand_id" not in ep or "pdbx_seq_one_letter_code_can" not in ep:
+    if not {"entity_id", "pdbx_strand_id", "pdbx_seq_one_letter_code_can"}.issubset(ep):
         return seqres
     strand_ids = ep["pdbx_strand_id"].as_array()
-    sequences = ep["pdbx_seq_one_letter_code_can"].as_array()
-    for strands, seq in zip(strand_ids, sequences):
-        # Clean up sequence (remove newlines, semicolons)
-        clean_seq = seq.replace("\n", "").replace(";", "").strip()
+    sequences = get_entity_sequences(block)
+    for strands, entity in zip(strand_ids, ep["entity_id"].as_array(str)):
         for chain_id in strands.split(","):
-            seqres[chain_id.strip()] = clean_seq
+            seqres[chain_id.strip()] = sequences[entity]
     return seqres
 
 
@@ -622,7 +623,6 @@ class Chain(DocBaseModel):
             ``None`` derives them from the CCD template of each residue instead.
         """
         import biotite.structure as struc
-        import biotite.structure.info as info
 
         from plinder.core.structure.ccd_template import unresolved_atoms_from_template
 
@@ -656,9 +656,7 @@ class Chain(DocBaseModel):
             olc = "X"
             if chain_type_str is None or "non-polymer" not in chain_type_str.lower():
                 try:
-                    olc_aa = info.one_letter_code(resname)
-                    if olc_aa is not None:
-                        olc = olc_aa
+                    olc = residue_one_letter_code(resname)
                 except Exception:
                     pass
             if olc == "X" and resname in _standard_na_names():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 from collections.abc import Iterable, Sequence
+from functools import cache
 from pathlib import Path
 from typing import Any, Union
 
@@ -12,6 +13,7 @@ import biotite.sequence.align as align
 import numpy as np
 from biotite import TextFile
 from biotite.structure import get_residues
+from biotite.structure import info as structure_info
 from biotite.structure.atoms import AtomArray, AtomArrayStack
 from biotite.structure.io.pdbx import CIFFile, get_structure, set_structure
 from numpy.typing import NDArray
@@ -115,17 +117,23 @@ def apply_mask(atoms: _AtomArrayOrStack, mask: NDArray[np.bool_]) -> _AtomArrayO
     raise TypeError("atoms must be an AtomArray or AtomArrayStack")
 
 
+@cache
+def residue_one_letter_code(comp_id: str) -> str:
+    """One sequence character per monomer; composite CCD codes become X."""
+    code = structure_info.one_letter_code(comp_id)
+    return code if isinstance(code, str) and len(code) == 1 and code.isalpha() else "X"
+
+
 def resn2seq(resn: Iterable[str]) -> str:
     """Convert residue names to one-letter code, with ``X`` for unknown names.
 
     Selenocysteine and pyrrolysine become cysteine and lysine because
     biotite's protein alphabet has no ``U`` or ``O``.
     """
-    three_to_one = pc.three_to_one_noncanonical_mapping
     substitutions = {"U": "C", "O": "K"}
     return "".join(
         substitutions.get(one, one)
-        for one in (three_to_one.get(three, "X") for three in resn)
+        for one in (residue_one_letter_code(three) for three in resn)
     )
 
 
