@@ -40,6 +40,8 @@ jobs:
       - name: Install plinder
         shell: bash -el {0}
         run: UV_PROJECT_ENVIRONMENT="$CONDA_PREFIX" uv sync --inexact --extra docs
+      - name: Set up the strucsim CCD library
+        uses: ./.github/actions/setup-strucsim-ccd
       - name: Build docs
         shell: bash -el {0}
         id: build

@@ -149,7 +149,7 @@ def test_reference_lookup_uses_release_and_proper_selection(monkeypatch, tmp_pat
     )
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
 def test_native_folder_evaluation_with_two_workers(
     reference, test_dir, tmp_path, monkeypatch
 ):
@@ -202,7 +202,7 @@ def test_worker_failure_preserves_expected_rows(reference, tmp_path, monkeypatch
         folder.parent,
         output_dir=tmp_path / "evaluation",
         num_workers=1,
-        ost_executable=str(tmp_path / "absent-ost"),
+        strucsim_executable=tmp_path / "absent-strucsim",
     )
     assert tables["ligands"]["status"].tolist() == ["error"]
     assert tables["interfaces"]["status"].tolist() == ["error"]
@@ -210,7 +210,7 @@ def test_worker_failure_preserves_expected_rows(reference, tmp_path, monkeypatch
     assert tables["ligands"]["rmsd"].isna().all()
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
 @pytest.mark.parametrize("suffix", [".pdb", ".PDB", ".pdb.gz", ".PDB.gz"])
 def test_native_pdb_interface_evaluation(test_dir, tmp_path, monkeypatch, suffix):
     from biotite.structure.io import pdb
@@ -226,7 +226,7 @@ def test_native_pdb_interface_evaluation(test_dir, tmp_path, monkeypatch, suffix
         test_dir / "reconstructed_systems/1avd__1__1.A_2.A__1.D/receptor.cif",
     )
     atoms = get_structure_with_altloc(read_mmcif_file(reference.receptor))
-    # PDB needs single-character chains; OST must map these to the reference.
+    # PDB needs single-character chains; strucsim maps these to the reference.
     atoms.chain_id = ["R" if chain == "1.A" else "L" for chain in atoms.chain_id]
     model = pdb.PDBFile()
     model.set_structure(atoms)
@@ -269,7 +269,7 @@ def test_pdb_ligand_preparation_reports_format_error(reference, tmp_path, monkey
     assert "receptor with ligand SDFs" in tables["failures"].iloc[0]["error"]
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
 @pytest.mark.parametrize("suffix", [".pdb", ".cif"])
 def test_native_paired_ligand_evaluation(reference, tmp_path, monkeypatch, suffix):
     from biotite.structure.io import pdb
@@ -357,7 +357,7 @@ def test_worker_count_is_bounded_and_results_do_not_reuse_old_files(
         (folder / f"model{index}.cif").write_text("input handled by test tool")
     events = tmp_path / "events"
     events.mkdir()
-    tool = tmp_path / "ost"
+    tool = tmp_path / "strucsim"
     tool.write_text(
         "#!/usr/bin/env python\n"
         + f"""
@@ -385,7 +385,7 @@ pathlib.Path(args[args.index('--output') + 1]).write_text(json.dumps({{'status':
         output_dir=output,
         mode="interfaces",
         num_workers=2,
-        ost_executable=tool,
+        strucsim_executable=tool,
     )
     assert tables["failures"].empty
     assert len(tables["interfaces"]) == 5
@@ -452,7 +452,7 @@ def test_unavailable_references_produce_failure_table(tmp_path, monkeypatch):
     ]
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
 def test_native_evaluation_from_shared_table(reference, tmp_path, monkeypatch):
     folder = tmp_path / "inputs"
     folder.mkdir()

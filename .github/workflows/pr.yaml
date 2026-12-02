@@ -62,6 +62,8 @@ jobs:
           enable-cache: true
       - name: Install plinder
         run: UV_PROJECT_ENVIRONMENT="$CONDA_PREFIX" uv sync --inexact
+      - name: Set up the strucsim CCD library
+        uses: ./.github/actions/setup-strucsim-ccd
       - name: Run tests
         env:
           PLINDER_OFFLINE: "true"
@@ -95,6 +97,8 @@ jobs:
           enable-cache: true
       - name: Install plinder
         run: UV_PROJECT_ENVIRONMENT="$CONDA_PREFIX" uv sync --inexact --extra docs
+      - name: Set up the strucsim CCD library
+        uses: ./.github/actions/setup-strucsim-ccd
       - name: Build the documentation
         env:
           PLINDER_SCORE_EXAMPLE_DATA_DIR: ${{ github.workspace }}/tests/test_data/docs_score_release

@@ -5,23 +5,39 @@ sd_hide_title: true
 # Evaluation
 
 Compare predicted ligand poses and protein interfaces with PLINDER references
-using OpenStructure. PoseBusters checks the chemical and physical plausibility
+using strucsim. PoseBusters checks the chemical and physical plausibility
 of predicted ligands.
 
 For a runnable walkthrough, see {doc}`examples/evaluation`.
 
+(evaluation-installation)=
 ## Installation
 
-Install OpenStructure 2.12.0 or newer from Bioconda and the Python evaluation extra:
+Install [strucsim](https://git.scicore.unibas.ch/schwede/strucsim) in the same
+Python 3.12+ environment as PLINDER. A C++17 compiler and Git are needed to
+build the scorer and its dependencies.
 
 ```bash
-conda install -c conda-forge -c bioconda 'openstructure>=2.12.0'
-pip install 'plinder[eval]'
+python -m pip install 'plinder[eval]' \
+    'strucsim @ git+https://git.scicore.unibas.ch/schwede/strucsim.git@679724bd86d471612f1f74f45ff5866ed2b2c4c0'
 ```
 
-The `ost` executable must be on your `PATH`. PLINDER calls its
-`compare-ligand-structures` and `compare-structures` actions directly.
-The evaluation tests use OpenStructure 2.12.0 and PoseBusters 0.6.5.
+Install the wwPDB Chemical Component Dictionary (CCD) once per environment.
+If you already have `components.cif.gz`, reuse it and skip the download.
+
+```bash
+curl -fLO https://files.wwpdb.org/pub/pdb/data/monomers/components.cif.gz
+ccd_library="$(python -c 'import strucc; print(strucc.DEFAULT_CCD_LIB_PATH)')"
+mkdir -p "$(dirname "$ccd_library")"
+strucc-build-ccd-library components.cif.gz "$ccd_library"
+```
+
+PLINDER runs strucsim's `compare-ligand-structures` and `compare-structures`
+actions. The `strucsim` executable must be on your `PATH`, or you can pass
+`--strucsim-executable /path/to/strucsim` (`strucsim_executable` in Python).
+This replaces the former `--ost-executable` option. Evaluation does not require
+OpenStructure. The `eval` extra installs PoseBusters, which you can omit if
+you disable its checks.
 
 (arrange-your-predictions)=
 ## Arrange your predictions
@@ -105,7 +121,7 @@ comparisons and PoseBusters checks in sequence.
 
 Ligand evaluation uses **proper reference ligands** by default: those marked
 `ligand_is_proper` in the annotation table. Add `--include-all-ligands` to
-also evaluate reference ions and artifacts. OST assigns predicted ligands to
+also evaluate reference ions and artifacts. strucsim assigns predicted ligands to
 the selected references, including predicted ligands far from the receptor.
 
 For receptor + SDF inputs, chemistry comes from each prediction's own SDF files.
@@ -152,7 +168,7 @@ before interpreting it as a bad pose.
 | `interfaces.parquet` | One row per reference interface and prediction |
 | `posebusters.parquet` | Plausibility checks per candidate predicted ligand |
 | `failures.tsv` | Reference-loading, preparation, or tool errors |
-| `details/` | Native OST results, PoseBusters CSVs, logs, and prepared structures |
+| `details/` | Native strucsim results, PoseBusters CSVs, logs, and prepared structures |
 
 The Python return keys are `ligands`, `interfaces`, `posebusters`, and `failures`.
 `prediction` is the input path relative to the predictions folder;
@@ -160,7 +176,7 @@ The Python return keys are `ligands`, `interfaces`, `posebusters`, and `failures
 
 Ligand metrics include `rmsd` (binding-site-superposed, symmetry-corrected RMSD),
 `bb_rmsd`, `lddt_lp`, `lddt_pli`, and the corresponding ligand coverage values.
-OST can choose different assignments for RMSD and lDDT-PLI. Their predicted
+strucsim can choose different assignments for RMSD and lDDT-PLI. Their predicted
 ligand IDs are therefore stored separately as `rmsd_model_ligand` and
 `lddt_pli_model_ligand`.
 
@@ -181,15 +197,17 @@ Include these rows as failures when calculating a pose-success fraction.
 and resolve it before interpreting results.
 `status="success"` means the comparison completed.
 
-OpenStructure 2.12 can reject modified receptor residues when its residue code
-disagrees with the sequence in the mmCIF, for example `CSK` in PDB entry `4agi`.
-This appears as a sequence-mismatch error in `failures.tsv`.
-Keep track of these cases when reporting how many predictions were evaluated.
+The summary columns and metric names are unchanged from the OpenStructure
+backend, but scores and assignments are not guaranteed to be identical. The
+native details use `strucsim_version` and strucsim's residue identifiers.
+For differences in parsing, modified-residue handling and supported flags
+(such as the lack of CAD scores), see the
+[strucsim changelog](https://git.scicore.unibas.ch/schwede/strucsim/-/blob/679724bd86d471612f1f74f45ff5866ed2b2c4c0/CHANGELOG.md).
 
 The command returns exit code 0 when comparisons complete, including those with
 unassigned ligands, and a nonzero code for execution errors. Each run recalculates
 results and replaces the summary tables.
 
-For additional OST settings, pass a quoted argument string with
+For additional strucsim settings, pass a quoted argument string with
 `--ligand-options='--flag value'` or `--interface-options='--flag value'`.
 The Python function accepts the corresponding lists of arguments.

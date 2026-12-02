@@ -40,6 +40,9 @@ jobs:
       - name: Get version bump
         id: get-tag
         run: echo "bump=$(python version.py)" >> "$GITHUB_OUTPUT"
+      - name: Set up the strucsim CCD library
+        if: steps.get-tag.outputs.bump != ''
+        uses: ./.github/actions/setup-strucsim-ccd
       - name: Run tests
         if: steps.get-tag.outputs.bump != ''
         env:

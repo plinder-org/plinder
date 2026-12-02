@@ -1,12 +1,11 @@
 #
 # Conda environment definition with dependencies
 #
-# For data generation and OpenStructure-backed eval/scoring:
+# For data generation and development:
 #   conda env create -f environment.yml
 #   pip install -e .
 #
-# For PoseBusters ligand validation:
-#   pip install -e ".[eval]"
+# For evaluation setup, see docs/evaluation.md.
 #
 name: plinder
 channels:
@@ -17,4 +16,5 @@ dependencies:
   - python=3.12.*
   - mmseqs2
   - foldseek
+  # Required by the ingest-only pdb-validation package, not by evaluation.
   - bioconda::openstructure>=2.12.0

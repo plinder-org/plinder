@@ -16,8 +16,9 @@ $ git clone https://github.com/plinder-org/plinder.git
 
 ### Creating the Conda environment
 
-The data generation pipeline (`plinder.data`) and evaluation require a few tools
-that are only available via _Conda_ (mmseqs2, foldseek, OpenStructure).
+The data generation pipeline (`plinder.data`) uses MMseqs2 and Foldseek.
+For ingest validation it also uses `pdb-validation`, whose Python API requires
+OpenStructure. The Conda environment provides these tools.
 If you have not _Conda_ installed yet, we recommend its installation via
 [miniforge](https://github.com/conda-forge/miniforge).
 
@@ -48,24 +49,14 @@ $ pip install -e ".[dev]"
 
 ### Evaluation scoring (optional)
 
-`plinder.eval` runs the [OpenStructure](https://openstructure.org/) command-line
-actions for ligand and protein-interface evaluation. OpenStructure 2.12.0 or
-newer is installed from Bioconda by the repository's `environment.yml`; it is
-not a PyPI dependency. Install the optional evaluation dependencies with:
+`plinder.eval` runs strucsim for ligand and protein-interface evaluation.
+`uv sync` installs the pinned scorer and PoseBusters in the development
+environment. Build the CCD library as described in {doc}`../evaluation` before
+running evaluation or its integration tests.
 
-```console
-$ pip install -e ".[eval]"
-```
-
-:::{note}
-The `eval` extra installs PoseBusters. OpenStructure is Conda-only and
-is installed by `mamba env create -f environment.yml` above.
-Data generation (`plinder.data`) does **not** require OpenStructure and
-works with numpy 2.
-
-The full data pipeline also needs the git-only packages in the `dev`
-dependency group, which only `uv sync` installs.
-:::
+If you are developing with pip instead, install `.[eval]` for PoseBusters
+and follow the same guide to install strucsim and its library independently
+of Conda.
 
 ### Enabling Pre-commit hooks
 

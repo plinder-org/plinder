@@ -33,7 +33,7 @@ def _component_mapping(value: str) -> dict[str, str]:
 def main(argv: Sequence[str] | None = None) -> int:
     """Return zero on completion, one for recorded errors, two for invalid input."""
     parser = argparse.ArgumentParser(
-        description="Evaluate an input table or predictions/<reference ID>/ folder with OpenStructure and PoseBusters. Tables use input_id, structure_path, reference_id and optional ligand_path. Reference IDs may be PLINDER system/interface IDs or four-character PDB IDs."
+        description="Evaluate an input table or predictions/<reference ID>/ folder with strucsim and PoseBusters. Tables use input_id, structure_path, reference_id and optional ligand_path. Reference IDs may be PLINDER system/interface IDs or four-character PDB IDs."
     )
     parser.add_argument(
         "predictions",
@@ -83,18 +83,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--ligand-options",
         type=shlex.split,
         default=(),
-        help="Additional OST ligand flags as one quoted string; use --ligand-options='--flag value'",
+        help="Additional strucsim ligand flags as one quoted string; use --ligand-options='--flag value'",
     )
     parser.add_argument(
         "--interface-options",
         type=shlex.split,
         default=(),
-        help="Additional OST interface flags as one quoted string; use --interface-options='--flag value'",
+        help="Additional strucsim interface flags as one quoted string; use --interface-options='--flag value'",
     )
     parser.add_argument(
-        "--ost-executable",
-        default="ost",
-        help="Path to the OST executable (default: ost)",
+        "--strucsim-executable",
+        default="strucsim",
+        help="Path to the strucsim executable (default: strucsim)",
     )
     args = parser.parse_args(argv)
     try:
@@ -113,7 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ligand_chains=args.ligand_chain,
             ligand_options=args.ligand_options,
             interface_options=args.interface_options,
-            ost_executable=args.ost_executable,
+            strucsim_executable=args.strucsim_executable,
         )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
