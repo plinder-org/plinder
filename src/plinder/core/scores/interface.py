@@ -5,14 +5,15 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 
 import pandas as pd
+import pyarrow as pa
 
 from plinder.core.release import PlinderRelease
 from plinder.core.scores.entries import InterfaceView
 from plinder.core.scores.mapping import unpack_residue_identities
-from plinder.core.scores.query import Filters, query_score_table
+from plinder.core.scores.query import Filters, iter_score_batches, query_score_table
 from plinder.core.utils.dec import timeit
 
 INTERFACE_SIDE_COLUMNS = [
@@ -159,4 +160,29 @@ def query_half_interface_similarity(
     )
 
 
-__all__ = ["query_interface_similarity", "query_half_interface_similarity"]
+def iter_interface_similarity(
+    *,
+    columns: list[str] | None = None,
+    filters: Filters = None,
+    release: PlinderRelease | None = None,
+    batch_size: int = 65_536,
+    allow_full_scan: bool = False,
+    use_threads: bool = True,
+) -> Generator[pa.RecordBatch, None, None]:
+    """Stream directed interface scores; see :func:`iter_score_batches`."""
+    return iter_score_batches(
+        "interface_similarity_scores",
+        release=release,
+        columns=columns,
+        filters=filters,
+        batch_size=batch_size,
+        allow_full_scan=allow_full_scan,
+        use_threads=use_threads,
+    )
+
+
+__all__ = [
+    "query_interface_similarity",
+    "query_half_interface_similarity",
+    "iter_interface_similarity",
+]

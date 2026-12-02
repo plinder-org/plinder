@@ -366,6 +366,28 @@ scores of at least 30 between individual interface sides, identified by IDs endi
 in `::side=1` or `::side=2`. Use `query_interface_similarity()` or
 `query_half_interface_similarity()` to filter these tables from Python.
 
+### Streaming scores
+
+Use `iter_ligand_similarity()`, `iter_interface_similarity()`, or
+`iter_score_batches()` to read Arrow record batches instead of collecting the
+result as a DataFrame. Select only the columns and rows you need:
+
+```python
+from plinder.core.scores import iter_interface_similarity
+
+for batch in iter_interface_similarity(
+    columns=["query_system", "target_system", "similarity"],
+    filters=[("query_system", "==", query_interface_id)],
+):
+    process(batch)
+```
+
+With a partitioned score store, the same filters route the query to relevant
+shards, which are downloaded one at a time as iteration proceeds. Close the
+iterator to stop without downloading the remaining shards. Older releases
+without the score store still fetch the legacy artifact before scanning.
+Unfiltered iteration requires an explicit `allow_full_scan=True`.
+
 (representative-cover-reference)=
 
 ## Representative covers
