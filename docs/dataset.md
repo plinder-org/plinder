@@ -182,6 +182,20 @@ single query and selects the required relationships from those columns.
 - `interface_half_representatives`: representative interface sides;
 - `interface_clusters`: protein-interface cover labels.
 
+Pocket modifications are recorded per ligand, independently of optional system
+grouping: `ligand_pocket_modified_residues` lists modified residues in the union
+of its neighboring and interacting pocket residues, and
+`ligand_pocket_num_modified_residues` gives the count. Assembly copies remain
+distinct; modifications elsewhere in a receptor chain do not flag its pocket.
+The list preserves author numbering, component identity, instance-chain ID,
+label sequence position, parent and deposited details. During annotation,
+`Ligand.get_pocket_modifications(chains)` returns the same list. These annotations
+do not automatically exclude modified pockets.
+
+For example, select pockets without modified residues using
+`filters=[("ligand_pocket_num_modified_residues", "==", 0)]` on the `annotation`
+table when the release contains these columns.
+
 Per-ligand validation is available directly through `query_table()` without
 loading or joining system summaries:
 
