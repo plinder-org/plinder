@@ -264,8 +264,8 @@ contacts = query_protein_nucleic_acid_contacts(["4fxd", "5fkw"])
 
 This fetches only the shards for the selected PDB entries and never fetches
 source coordinates. For a whole-table scan, use
-`query_table("protein_nucleic_acid_contacts")`. It requires every shard listed
-in the manifest, even when the query has filters. For direct Parquet reads, use
+`query_table("protein_nucleic_acid_contacts")`. It verifies every shard against
+the manifest, even when the query has filters. For direct Parquet reads, use
 the manifest-listed files rather than scanning a potentially partial cache directory.
 If the export substitutes a source from the same major revision, the shard
 manifest records the entry, major, pinned minor, and actual minor in

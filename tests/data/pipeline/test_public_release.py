@@ -252,6 +252,8 @@ def test_full_pna_build_retires_obsolete_shards(
     stale.touch()
     unrelated = shard.with_name("notes.txt")
     unrelated.touch()
+    backup = shard.with_name("le-backup.parquet")
+    backup.touch()
 
     build_contact_shards(working, cif_root, shards=["le"])
     assert stale.is_file()
@@ -262,6 +264,10 @@ def test_full_pna_build_retires_obsolete_shards(
     [empty] = build_contact_shards(working, cif_root)
     assert empty.stem == "empty"
     assert not shard.exists() and not stale.exists()
+    assert backup.is_file()
+    with pytest.raises(ValueError, match="unexpected=.*le-backup"):
+        finalize_contact_shards(working)
+    backup.unlink()
     assert pd.read_parquet(finalize_contact_shards(working))["shard"].tolist() == [
         "empty"
     ]

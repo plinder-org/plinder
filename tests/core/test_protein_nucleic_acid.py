@@ -19,7 +19,7 @@ from plinder.data.annotations.cif_utils import read_mmcif_file
 
 @pytest.mark.parametrize("explicit_release", [True, False])
 def test_whole_contact_table_requires_manifest_shards(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_release: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, explicit_release: bool, pna_cache
 ) -> None:
     import plinder.core.release as release_module
     from plinder.core.utils import cpl
@@ -29,12 +29,8 @@ def test_whole_contact_table_requires_manifest_shards(
     monkeypatch.setattr(release_module, "get_config", lambda: config)
     monkeypatch.setattr(cpl, "get_config", lambda: config)
     release = PlinderRelease(tmp_path if explicit_release else None)
-    manifest = release.path("protein_nucleic_acid_contact_manifest")
-    manifest.parent.mkdir()
-    directory = release.path("protein_nucleic_acid_contacts")
-    directory.mkdir()
-    pd.DataFrame({"shard": ["le", "xy"]}).to_parquet(manifest)
-    pd.DataFrame({"entry_pdb_id": ["2leb"]}).to_parquet(directory / "le.parquet")
+    _, directory, write_shard = pna_cache
+    write_shard("le")
     pd.DataFrame({"entry_pdb_id": ["4zzz"]}).to_parquet(directory / "zz.parquet")
 
     assert query_protein_nucleic_acid_contacts("2leb", release=release)[
@@ -49,10 +45,29 @@ def test_whole_contact_table_requires_manifest_shards(
             release=release,
         )
 
-    pd.DataFrame({"entry_pdb_id": ["3xyz"]}).to_parquet(directory / "xy.parquet")
+    write_shard("xy")
     assert set(
         query_table("protein_nucleic_acid_contacts", release=release)["entry_pdb_id"]
     ) == {"2leb", "3xyz"}
+    assert (directory / "zz.parquet").exists()
+
+
+@pytest.mark.parametrize("stale", ["input", "count", "revision", "cutoff"])
+def test_pna_reads_reject_stale_shards_but_keep_selective_reads(
+    tmp_path: Path, pna_cache, stale: str
+) -> None:
+    _, _, write_shard = pna_cache
+    release = PlinderRelease(tmp_path)
+    write_shard("le")
+    write_shard("xy", stale=stale)
+
+    assert query_protein_nucleic_acid_contacts("2leb", release=release)[
+        "entry_pdb_id"
+    ].tolist() == ["2leb"]
+    with pytest.raises(ValueError, match=r"Stale PNA contact shard .*xy.parquet"):
+        query_table("protein_nucleic_acid_contacts", release=release)
+    with pytest.raises(ValueError, match=r"Stale PNA contact shard .*xy.parquet"):
+        query_protein_nucleic_acid_contacts("3xyz", release=release)
 
 
 def test_contact_distances_and_atom_regions() -> None:

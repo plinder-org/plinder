@@ -26,7 +26,11 @@ from plinder.core.index.protein_nucleic_acid import (
     _with_assembly_ids,
     protein_nucleic_acid_contacts,
 )
-from plinder.core.release import RELEASE_TABLES, PlinderRelease
+from plinder.core.release import (
+    RELEASE_TABLES,
+    PlinderRelease,
+    prune_pna_contact_shards,
+)
 from plinder.data.annotations.cif_utils import (
     build_biounit,
     get_mmcif_revision,
@@ -262,7 +266,7 @@ def _validate_revision_overrides(
                 f"{entry}: source override {revision} must differ only in the "
                 f"minor revision of release pin {pin}"
             )
-        validated[entry] = tuple(revision)
+        validated[entry] = (revision[0], revision[1])
     return validated
 
 
@@ -284,12 +288,7 @@ def build_contact_shards(
         _write_shard(path, cif_root, specs)
         paths.append(path)
     if requested is None:
-        expected = set(paths)
-        for obsolete in release.path(_DIRECTORY).glob("*.parquet"):
-            if obsolete not in expected and (
-                obsolete.is_file() or obsolete.is_symlink()
-            ):
-                obsolete.unlink()
+        prune_pna_contact_shards(release.path(_DIRECTORY), paths)
     return paths
 
 

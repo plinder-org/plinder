@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from re import fullmatch
@@ -11,6 +13,19 @@ from typing import Any
 
 from plinder.core.utils import cpl
 from plinder.core.utils.config import get_config
+
+
+def prune_pna_contact_shards(directory: Path, expected: Iterable[Path]) -> None:
+    """Remove only obsolete, regular files in the PNA shard namespace."""
+    names = {path.name for path in expected}
+    for path in directory.glob("*.parquet"):
+        if (
+            path.name not in names
+            and fullmatch(r"([0-9a-z]{2}|empty)\.parquet", path.name)
+            and not path.is_symlink()
+            and path.is_file()
+        ):
+            path.unlink(missing_ok=True)
 
 
 def _require_file(path: Path, *, description: str) -> Path:
@@ -287,17 +302,29 @@ class PlinderRelease:
             )
         return path
 
-    def pna_contact_shard_ids(self, *, optional: bool = False) -> list[str]:
-        """Read the published PNA shard list, not the contents of the cache."""
+    def _pna_contact_manifest(
+        self, *, optional: bool = False
+    ) -> dict[str, dict[str, Any]]:
+        """Read the authoritative shard list and footer expectations."""
         import pyarrow.parquet as pq
 
         try:
             manifest = self.fetch("protein_nucleic_acid_contact_manifest")
         except FileNotFoundError:
             if optional:
-                return []
+                return {}
             raise
-        shards = pq.read_table(manifest, columns=["shard"])["shard"].to_pylist()
+        rows = pq.read_table(
+            manifest,
+            columns=[
+                "shard",
+                "input_sha256",
+                "num_contacts",
+                "contact_cutoff_angstrom",
+                "source_minor_revision_overrides",
+            ],
+        ).to_pylist()
+        shards = [row["shard"] for row in rows]
         if (
             not shards
             or any(
@@ -309,16 +336,23 @@ class PlinderRelease:
             or ("empty" in shards and len(shards) != 1)
         ):
             raise ValueError(f"Invalid PNA contact shard list in {manifest}")
-        return sorted(shards)
+        return {row["shard"]: row for row in rows}
 
     def fetch_pna_contact_shards(
-        self, *, optional: bool = False, force_progress: bool = False
+        self,
+        *,
+        optional: bool = False,
+        force_progress: bool = False,
+        shards: Iterable[str] | None = None,
     ) -> list[Path]:
-        """Resolve every published PNA shard, or fail on an incomplete export."""
-        paths = [
-            self.path("protein_nucleic_acid_contact_shard", shard=shard)
-            for shard in self.pna_contact_shard_ids(optional=optional)
-        ]
+        """Resolve and verify all published PNA shards, or a requested subset."""
+        manifest = self._pna_contact_manifest(optional=optional)
+        selected = set(manifest) if shards is None else manifest.keys() & set(shards)
+        paths_by_shard = {
+            shard: self.path("protein_nucleic_acid_contact_shard", shard=shard)
+            for shard in sorted(selected)
+        }
+        paths = list(paths_by_shard.values())
         if self.data_dir is None and paths:
             cpl.download_paths(paths=paths, force_progress=force_progress)
         missing = [path.name for path in paths if not path.is_file()]
@@ -327,6 +361,29 @@ class PlinderRelease:
                 f"Incomplete PNA contact export: {len(missing)} listed shards "
                 f"are missing ({', '.join(missing[:5])})"
             )
+        if paths:
+            import pyarrow.parquet as pq
+
+            for shard, path in paths_by_shard.items():
+                row = manifest[shard]
+                footer = pq.read_metadata(path)
+                metadata = footer.metadata or {}
+                expected_overrides = {
+                    item["entry_pdb_id"]: [item["major"], item["actual_minor"]]
+                    for item in row["source_minor_revision_overrides"]
+                }
+                if (
+                    metadata.get(b"input_sha256") != row["input_sha256"].encode()
+                    or footer.num_rows != row["num_contacts"]
+                    or metadata.get(b"contact_cutoff_angstrom")
+                    != str(row["contact_cutoff_angstrom"]).encode()
+                    or json.loads(metadata.get(b"source_revision_overrides", b"{}"))
+                    != expected_overrides
+                ):
+                    raise ValueError(
+                        f"Stale PNA contact shard {path}: footer does not match "
+                        "the release manifest"
+                    )
         return paths
 
     def table(self, name: str) -> dict[str, Any]:
