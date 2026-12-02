@@ -6,6 +6,7 @@ from plinder.core.index.protein_nucleic_acid import (
     PlinderProteinNucleicAcidComplex,
     protein_nucleic_acid_contacts,
     query_protein_nucleic_acid_assemblies,
+    query_protein_nucleic_acid_contacts,
 )
 from plinder.core.index.query import query_table
 from plinder.core.index.system import PlinderSystem
@@ -16,5 +17,6 @@ __all__ = [
     "PlinderSystem",
     "protein_nucleic_acid_contacts",
     "query_protein_nucleic_acid_assemblies",
+    "query_protein_nucleic_acid_contacts",
     "query_table",
 ]

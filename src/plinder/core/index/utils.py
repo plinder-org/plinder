@@ -18,7 +18,11 @@ _DOWNLOAD_GROUPS = (
     (
         "index tables",
         tuple(
-            dict.fromkeys(str(table["artifact"]) for table in RELEASE_TABLES.values())
+            dict.fromkeys(
+                str(table["artifact"])
+                for table in RELEASE_TABLES.values()
+                if not table.get("optional")
+            )
         ),
         False,
     ),
@@ -40,6 +44,11 @@ _DOWNLOAD_GROUPS = (
         True,
     ),
     ("canonical ligand archives", ("ligand_archives",), True),
+    (
+        "protein–nucleic-acid contacts",
+        ("protein_nucleic_acid_contacts", "protein_nucleic_acid_contact_manifest"),
+        True,
+    ),
     ("ligand similarities", ("ligand_scores",), True),
     ("protein alignment CIGARs", ("alignment_cigars",), True),
     ("custom-scoring search databases", ("search_databases",), True),
@@ -111,9 +120,17 @@ def download_plinder_cmd(args: list[str] | None = None) -> None:
                     force_progress=large_download,
                 )
             except FileNotFoundError:
-                if artifact_name != "score_store":
+                if artifact_name == "score_store":
+                    LOG.info("this release has no partitioned score exports yet")
+                elif artifact_name in {
+                    "protein_nucleic_acid_contacts",
+                    "protein_nucleic_acid_contact_manifest",
+                }:
+                    LOG.info(
+                        "skipping %s (not published for this release)", artifact_name
+                    )
+                else:
                     raise
-                LOG.info("this release has no partitioned score exports yet")
 
     t1 = time()
     total = t1 - t0

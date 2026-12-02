@@ -1,0 +1,14 @@
+Name	Type	Description
+entry_pdb_id	string	Entry PDB identifier
+biounit_id	string	Deposited biological-assembly identifier
+pna_id	string	PNA identifier keyed by entry, assembly, and nucleic-acid chain instance
+protein_chain	string	Protein assembly-chain instance ID
+protein_label_seq_id	int64	Protein residue label_seq_id in the source mmCIF
+protein_res_name	string	Chemical component ID of the protein residue
+nucleic_acid_chain	string	Nucleic-acid assembly-chain instance ID
+nucleic_acid_label_seq_id	int64	Nucleotide label_seq_id in the source mmCIF
+nucleic_acid_res_name	string	Chemical component ID of the nucleotide
+min_distance	double	Minimum protein–nucleotide heavy-atom distance in Å
+base_distance	double	Minimum distance to a nucleobase atom in Å, null if outside cutoff
+backbone_distance	double	Minimum distance to a sugar/phosphate atom in Å, null if outside cutoff
+other_distance	double	Minimum distance to an unclassified nucleotide atom in Å, null if outside cutoff

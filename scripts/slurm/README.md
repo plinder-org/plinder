@@ -625,6 +625,23 @@ mapped per-PDB files exist only transiently on node-local scratch.
 
 ## Separate the public release from working data
 
+Build the optional 4.5 Å protein–nucleic-acid contact export after index
+collation. It uses local NextGen mmCIFs and checks each source revision
+against the collated `entry_sources.parquet`.
+
+```bash
+plinder_build_protein_na_contacts build "$OUTPUT_ROOT" "$CIF_ROOT"
+plinder_build_protein_na_contacts finalize "$OUTPUT_ROOT"
+```
+
+For a full release, use `list-shards "$OUTPUT_ROOT"` to get the shard IDs
+and run separate compute tasks with `build "$OUTPUT_ROOT" "$CIF_ROOT" --shard ID`,
+then finalize after all tasks complete. The builder writes shards atomically.
+Rebuild affected shards after assembly or source-revision updates. Finalization
+and public staging reject missing or stale shards rather than publishing
+partial results. Use `--require-protein-na-contacts` when staging a release
+that must include the export.
+
 Keep the completed ingest as the working directory. Build a sibling directory
 containing only the files used by the release API:
 

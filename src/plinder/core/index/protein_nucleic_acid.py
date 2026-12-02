@@ -10,6 +10,7 @@ from math import isfinite, sqrt
 from pathlib import Path
 
 import biotite.structure as struc
+import duckdb
 import numpy as np
 import pandas as pd
 
@@ -21,6 +22,7 @@ from plinder.data.annotations.cif_utils import build_biounit, read_mmcif_file
 from plinder.data.annotations.save_utils import save_cif_file
 
 _KEYS = ["entry_pdb_id", "biounit_id"]
+PROTEIN_NUCLEIC_ACID_CONTACT_CUTOFF = 4.5
 _CHAIN_TYPES = ("protein", "dna", "rna", "dna+rna")
 _DISCOVERY_COLUMNS = [*_KEYS, "protein_chains", "nucleic_acid_chains"]
 _PARTICIPANT_COLUMNS = [
@@ -150,7 +152,7 @@ def protein_nucleic_acid_contacts(
     *,
     protein_chains: Iterable[str],
     nucleic_acid_chains: Iterable[str],
-    cutoff: float = 4.5,
+    cutoff: float = PROTEIN_NUCLEIC_ACID_CONTACT_CUTOFF,
 ) -> pd.DataFrame:
     """Calculate one row per resolved protein-residue/nucleotide contact.
 
@@ -219,6 +221,53 @@ def protein_nucleic_acid_contacts(
         for (protein_id, na_id), squared_by_region in sorted(minima.items())
     ]
     return pd.DataFrame(rows, columns=list(_CONTACT_TYPES)).astype(_CONTACT_TYPES)
+
+
+def _with_assembly_ids(
+    rows: pd.DataFrame, entry_pdb_id: str, biounit_id: str
+) -> pd.DataFrame:
+    rows.insert(0, "biounit_id", pd.array([biounit_id] * len(rows), dtype="string"))
+    rows.insert(0, "entry_pdb_id", pd.array([entry_pdb_id] * len(rows), dtype="string"))
+    rows.insert(
+        2,
+        "pna_id",
+        f"pna:{entry_pdb_id}__{biounit_id}__" + rows["nucleic_acid_chain"],
+    )
+    return rows
+
+
+def query_protein_nucleic_acid_contacts(
+    entry_pdb_ids: Iterable[str] | str,
+    *,
+    release: PlinderRelease | None = None,
+) -> pd.DataFrame:
+    """Read the published 4.5 Å contacts, fetching only the requested entry shards.
+
+    Unlike `PlinderProteinNucleicAcidComplex.contacts()`, this does not
+    download source structures or reconstruct an assembly.
+    """
+    release = release or PlinderRelease()
+    values = [entry_pdb_ids] if isinstance(entry_pdb_ids, str) else entry_pdb_ids
+    entries = sorted({entry.strip().lower() for entry in values})
+    paths: list[str] = []
+    if entries:
+        manifest = release.fetch("protein_nucleic_acid_contact_manifest")
+        available = set(pd.read_parquet(manifest, columns=["shard"])["shard"])
+        requested = {entry[1:3] for entry in entries} & available
+        paths = [
+            str(release.fetch("protein_nucleic_acid_contact_shard", shard=shard))
+            for shard in sorted(requested)
+        ]
+    if not paths:
+        return _with_assembly_ids(
+            pd.DataFrame(columns=list(_CONTACT_TYPES)).astype(_CONTACT_TYPES), "", ""
+        )
+    with duckdb.connect() as db:
+        return db.execute(
+            """SELECT * FROM read_parquet(?)
+            WHERE entry_pdb_id IN (SELECT unnest(?))""",
+            [paths, entries],
+        ).fetch_df()
 
 
 class PlinderProteinNucleicAcidComplex:
@@ -322,7 +371,9 @@ class PlinderProteinNucleicAcidComplex:
         )
         return path
 
-    def contacts(self, *, cutoff: float = 4.5) -> pd.DataFrame:
+    def contacts(
+        self, *, cutoff: float = PROTEIN_NUCLEIC_ACID_CONTACT_CUTOFF
+    ) -> pd.DataFrame:
         """Return residue-to-nucleotide contacts, including the assembly IDs."""
         rows = protein_nucleic_acid_contacts(
             self.atom_array,
@@ -330,8 +381,4 @@ class PlinderProteinNucleicAcidComplex:
             nucleic_acid_chains=self.nucleic_acid_chains,
             cutoff=cutoff,
         )
-        for name, value in reversed(
-            [("entry_pdb_id", self.entry_pdb_id), ("biounit_id", self.biounit_id)]
-        ):
-            rows.insert(0, name, pd.array([value] * len(rows), dtype="string"))
-        return rows
+        return _with_assembly_ids(rows, self.entry_pdb_id, self.biounit_id)
