@@ -92,6 +92,8 @@ ligand_interactions	list<element: string>	Protein-ligand interactions encoded by
 ligand_contact_area_chains	list<element: string>	Instance chains in Voronota-LT contact with the ligand, receptor and ligand chains alike, positionally aligned with ligand_contact_area_values
 ligand_contact_area_values	list<element: double>	Voronota-LT contact area in square angstroms between the ligand and each chain in ligand_contact_area_chains
 ligand_pocket_unresolved_atoms	list<element: string>	Heavy atoms missing from pocket residues as {auth_seq}:{comp_id}:{asym}:{label_seq}:{atom}, the residue address of ligand_covalent_linkages
+ligand_pocket_modified_residues	list<element: string>	Modified residues in the union of neighboring and interacting pocket residues, as {auth_seq}:{comp_id}:{instance}.{asym}:{label_seq}>{parent} (details); parent/details as in chain_modified_residues. Distinct assembly copies remain distinct.
+ligand_pocket_num_modified_residues	int64	Number of modified pocket residues, counting distinct assembly copies
 ligand_auth_id	string	Author chain ID of the ligand
 ligand_interacting_residues	list<element: string>	Dictionary of interacting residues, with {instance}.{chain} key and residue number value
 ligand_neighboring_residues	list<element: string>	Dictionary of neighboring residues, with {instance}.{chain} key and residue number value

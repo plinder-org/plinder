@@ -40,6 +40,8 @@ _LIGAND_ANNOTATIONS = {
     "ligand_contact_area_values": [[]],
     "ligand_unresolved_atoms": [[]],
     "ligand_pocket_unresolved_atoms": [[]],
+    "ligand_pocket_modified_residues": [[]],
+    "ligand_pocket_num_modified_residues": [0],
     "ligand_is_subject_of_investigation": [None],
 }
 
@@ -318,7 +320,12 @@ def test_ingest_one_pdb_writes_entry_outputs_and_metrics(
         "write_ligand_parquet",
     ]
     assert all(stage["status"] == "complete" for stage in metrics["timings"])
-    assert (output_root / "raw_entries" / "gr" / "8grn.parquet").is_file()
+    entry_parquet = output_root / "raw_entries" / "gr" / "8grn.parquet"
+    schema = pq.read_schema(entry_parquet)
+    assert schema.field("ligand_pocket_modified_residues").type == pa.list_(pa.string())
+    row = pd.read_parquet(entry_parquet).iloc[0]
+    assert list(row["ligand_pocket_modified_residues"]) == []
+    assert row["ligand_pocket_num_modified_residues"] == 0
     assert (output_root / "ligands" / "8grn.parquet").is_file()
 
 
