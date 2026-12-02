@@ -52,6 +52,13 @@ RELEASE_PATHS = {
     "alignment_chain_lookup": "index/alignment_chain_lookup.parquet",
     "ligand_pocket_membership": "index/ligand_pocket_membership.parquet",
     "ligand_pocket_residues": "index/ligand_pocket_residues.parquet",
+    "protein_nucleic_acid_contacts": "index/protein_nucleic_acid_contacts",
+    "protein_nucleic_acid_contact_shard": (
+        "index/protein_nucleic_acid_contacts/{shard}.parquet"
+    ),
+    "protein_nucleic_acid_contact_manifest": (
+        "index/protein_nucleic_acid_contact_shards.parquet"
+    ),
     "ligand_pocket_representatives": ("index/ligand_pocket_representatives.parquet"),
     "ligand_clusters": "index/ligand_clusters.parquet",
     "ligand_affinity": "index/ligand_affinity.parquet",
@@ -158,6 +165,17 @@ RELEASE_TABLES: dict[str, dict[str, Any]] = {
             "ligand_id",
             "chain_instance",
             "residue_label_seq_id",
+        ),
+    },
+    "protein_nucleic_acid_contacts": {
+        "artifact": "protein_nucleic_acid_contacts",
+        "optional": True,
+        "row_description": "protein-residue/nucleotide contact in a biological assembly",
+        "primary_key": (
+            "pna_id",
+            "protein_chain",
+            "protein_label_seq_id",
+            "nucleic_acid_label_seq_id",
         ),
     },
     "ligand_pocket_representatives": {

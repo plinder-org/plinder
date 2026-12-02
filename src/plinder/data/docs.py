@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
 from plinder.core.release import RELEASE_TABLES, PlinderRelease
@@ -29,6 +30,17 @@ _PUBLISHED_LIGAND_COMPONENT_COLUMN = re.compile(
 )
 
 DERIVED_COLUMN_DESCRIPTIONS = {
+    "pna_id": "PNA identifier keyed by entry, assembly, and nucleic-acid chain instance",
+    "protein_chain": "Protein assembly-chain instance ID",
+    "protein_label_seq_id": "Protein residue label_seq_id in the source mmCIF",
+    "protein_res_name": "Chemical component ID of the protein residue",
+    "nucleic_acid_chain": "Nucleic-acid assembly-chain instance ID",
+    "nucleic_acid_label_seq_id": "Nucleotide label_seq_id in the source mmCIF",
+    "nucleic_acid_res_name": "Chemical component ID of the nucleotide",
+    "min_distance": "Minimum protein–nucleotide heavy-atom distance in Å",
+    "base_distance": "Minimum distance to a nucleobase atom in Å, null if outside cutoff",
+    "backbone_distance": "Minimum distance to a sugar/phosphate atom in Å, null if outside cutoff",
+    "other_distance": "Minimum distance to an unclassified nucleotide atom in Å, null if outside cutoff",
     "ligand_binding_affinity": (
         "Median pKi or pKd for uncensored BindingDB measurements with one endpoint "
         "and a target sequence matching this ligand's receptor; missing if ambiguous"
@@ -742,14 +754,23 @@ def write_column_descriptions(
     output_dir.mkdir(parents=True, exist_ok=True)
     expected: set[Path] = set()
     for table_name, table in RELEASE_TABLES.items():
-        table_path = release.fetch(str(table["artifact"]))
+        output_path = output_dir / f"{table_name}.tsv"
+        expected.add(output_path)
+        try:
+            table_path = release.fetch(str(table["artifact"]))
+        except FileNotFoundError:
+            if not table.get("optional"):
+                raise
+            continue
         descriptions = get_table_column_descriptions(
             table_name=table_name,
-            schema=pq.read_schema(table_path),
+            schema=(
+                ds.dataset(table_path, format="parquet").schema
+                if table_path.is_dir()
+                else pq.read_schema(table_path)
+            ),
         )
-        output_path = output_dir / f"{table_name}.tsv"
         descriptions.to_csv(output_path, sep="\t", index=False)
-        expected.add(output_path)
     for stale in output_dir.glob("*.tsv"):
         if stale not in expected:
             stale.unlink()

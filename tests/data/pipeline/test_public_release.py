@@ -1,8 +1,18 @@
 from pathlib import Path
+from shutil import copyfile
 
+import pandas as pd
 import pytest
 
-from plinder.core.release import RELEASE_PATHS
+from plinder.core import query_protein_nucleic_acid_contacts, query_table
+from plinder.core.release import RELEASE_PATHS, PlinderRelease
+from plinder.data.annotations.cif_utils import get_mmcif_revision, read_mmcif_file
+from plinder.data.pipeline.protein_nucleic_acid import (
+    _write_shard,
+    build_contact_shards,
+    contact_plan,
+    finalize_contact_shards,
+)
 from plinder.data.pipeline.public_release import (
     _FILE_ARTIFACTS,
     _PARQUET_DIRECTORIES,
@@ -65,6 +75,111 @@ def test_public_release_contains_only_reader_artifacts(tmp_path: Path) -> None:
             directory / "directed_set_cover/metric=pocket_qcov/threshold=50.parquet"
         ).read_bytes() == b"cover"
         assert not (directory / "directed_set_cover/reductions").exists()
+
+
+def test_protein_nucleic_acid_contacts_build_publish_and_query(tmp_path: Path) -> None:
+    working, public, cif_root = (tmp_path / x for x in ("working", "public", "cifs"))
+    _working_release(working)
+    index = working / "index"
+    fixture = (
+        Path(__file__).resolve().parents[2]
+        / "test_data/xx/pdb_00002leb/pdb_00002leb_xyz-enrich.cif.gz"
+    )
+    src = cif_root / "le/pdb_00002leb" / fixture.name
+    src.parent.mkdir(parents=True)
+    copyfile(fixture, src)
+    major, minor = get_mmcif_revision(next(iter(read_mmcif_file(src).values())))
+    metadata = pd.DataFrame(
+        {
+            "entry_pdb_id": ["2leb"],
+            "source_mmcif_major_revision": [major],
+            "source_mmcif_minor_revision": [minor],
+        }
+    )
+    metadata.to_parquet(index / "entry_sources.parquet")
+    pd.DataFrame(
+        {
+            "entry_pdb_id": ["2leb", "2leb"],
+            "chain_asym_id": ["A", "B"],
+            "chain_receptor_type": ["protein", "rna"],
+        }
+    ).to_parquet(index / "entry_chains.parquet")
+    pd.DataFrame(
+        {
+            "entry_pdb_id": ["2leb", "2leb"],
+            "biounit_id": ["1", "1"],
+            "chain_instance": ["1.A", "1.B"],
+            "chain_asym_id": ["A", "B"],
+        }
+    ).to_parquet(index / "entry_biounit_chains.parquet")
+
+    assert list(contact_plan(working)) == ["le"]
+    with pytest.raises(ValueError, match="missing=.*le"):
+        finalize_contact_shards(working)
+    [shard] = build_contact_shards(working, cif_root, shards=["le"])
+    with pytest.raises(FileNotFoundError, match="finalize"):
+        prepare_public_release(working, public)
+    manifest = finalize_contact_shards(working)
+    prepare_public_release(working, public, require_protein_na_contacts=True)
+    assert (public / shard.relative_to(working)).is_file()
+    assert (public / manifest.relative_to(working)).is_file()
+    assert not (public / "source_mmcifs").exists()
+    release = PlinderRelease(public)
+    contacts = query_protein_nucleic_acid_contacts(["2LEB"], release=release)
+    assert not contacts.empty
+    assert contacts["pna_id"].unique().tolist() == ["pna:2leb__1__1.B"]
+    assert contacts["base_distance"].notna().any()
+    assert contacts["backbone_distance"].notna().any()
+    assert query_protein_nucleic_acid_contacts("3lec", release=release).empty
+    assert query_protein_nucleic_acid_contacts("3abc", release=release).empty
+    generic = query_table(
+        "protein_nucleic_acid_contacts",
+        filters=[("entry_pdb_id", "==", "2leb")],
+        release=release,
+    )
+    assert (
+        len(contacts)
+        == len(generic)
+        == pd.read_parquet(manifest)["num_contacts"].item()
+    )
+
+    # Atomic replacement of a working index mirrors how repaired tables are installed.
+    metadata["source_mmcif_minor_revision"] += 1
+    new_index = index / "new_sources.parquet"
+    metadata.to_parquet(new_index)
+    new_index.replace(index / "entry_sources.parquet")
+    with pytest.raises(ValueError, match="Stale or incompatible"):
+        prepare_public_release(working, public, replace=True)
+    with pytest.raises(ValueError, match="source revision"):
+        build_contact_shards(working, cif_root, shards=["le"])
+    assert len(pd.read_parquet(shard)) == len(contacts)
+
+    # An explicit minor-only substitution is reported; majors remain pinned.
+    plan = contact_plan(working)
+    with pytest.raises(ValueError, match="must differ only in the minor"):
+        _write_shard(
+            shard,
+            cif_root,
+            plan["le"],
+            source_revision_overrides={"2leb": (major + 1, minor)},
+        )
+    _write_shard(
+        shard, cif_root, plan["le"], source_revision_overrides={"2leb": (major, minor)}
+    )
+    manifest = finalize_contact_shards(working)
+    prepare_public_release(
+        working, public, replace=True, require_protein_na_contacts=True
+    )
+    assert pd.read_parquet(manifest)["source_minor_revision_overrides"].iloc[
+        0
+    ].tolist() == [
+        {
+            "entry_pdb_id": "2leb",
+            "major": major,
+            "pinned_minor": minor + 1,
+            "actual_minor": minor,
+        }
+    ]
 
 
 def test_public_release_allows_an_empty_monomer_universe(tmp_path: Path) -> None:

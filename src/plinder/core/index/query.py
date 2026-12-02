@@ -51,6 +51,10 @@ TABLE_JOINS: dict[str, dict[str, JoinKeys]] = {
         "entry_metadata": (("entry_pdb_id", "entry_pdb_id"),),
         "entry_sources": (("entry_pdb_id", "entry_pdb_id"),),
     },
+    "protein_nucleic_acid_contacts": {
+        "entry_metadata": (("entry_pdb_id", "entry_pdb_id"),),
+        "entry_sources": (("entry_pdb_id", "entry_pdb_id"),),
+    },
     "entry_metadata": {
         "entry_sources": (("entry_pdb_id", "entry_pdb_id"),),
     },
