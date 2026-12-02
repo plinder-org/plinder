@@ -51,6 +51,10 @@ TABLE_JOINS: dict[str, dict[str, JoinKeys]] = {
         "entry_metadata": (("entry_pdb_id", "entry_pdb_id"),),
         "entry_sources": (("entry_pdb_id", "entry_pdb_id"),),
     },
+    "protein_nucleic_acid_contacts": {
+        "entry_metadata": (("entry_pdb_id", "entry_pdb_id"),),
+        "entry_sources": (("entry_pdb_id", "entry_pdb_id"),),
+    },
     "entry_metadata": {
         "entry_sources": (("entry_pdb_id", "entry_pdb_id"),),
     },
@@ -137,16 +141,25 @@ def _quote_identifier(value: str) -> str:
     return f'"{value.replace(chr(34), chr(34) * 2)}"'
 
 
-def _parquet_sql(path: Path) -> str:
-    source = path.resolve()
-    if source.is_dir():
-        source = source / "**" / "*.parquet"
-    escaped = source.as_posix().replace("'", "''")
-    return f"read_parquet('{escaped}', union_by_name = true)"
+def _parquet_sql(path: Path | list[Path]) -> str:
+    def literal(file: Path) -> str:
+        source = file.resolve()
+        if source.is_dir():
+            source = source / "**" / "*.parquet"
+        return "'" + source.as_posix().replace("'", "''") + "'"
+
+    source_sql = (
+        f"[{', '.join(map(literal, path))}]"
+        if isinstance(path, list)
+        else literal(path)
+    )
+    return f"read_parquet({source_sql}, union_by_name = true)"
 
 
-def _schema_names(path: Path) -> list[str]:
-    if path.is_dir():
+def _schema_names(path: Path | list[Path]) -> list[str]:
+    if isinstance(path, list):
+        dataset = ds.dataset([file.as_posix() for file in path], format="parquet")
+    elif path.is_dir():
         dataset = ds.dataset(
             path,
             format="parquet",
@@ -317,7 +330,13 @@ def query_table(
     requested_filter_columns = _filter_columns(filters)
     requested_columns = set(columns or [])
     requested_columns.discard("*")
-    paths = {table_name: release.fetch(str(RELEASE_TABLES[table_name]["artifact"]))}
+    paths: dict[str, Path | list[Path]] = {
+        table_name: (
+            release.fetch_pna_contact_shards()
+            if table_name == "protein_nucleic_acid_contacts"
+            else release.fetch(str(RELEASE_TABLES[table_name]["artifact"]))
+        )
+    }
     schemas = {table_name: _schema_names(paths[table_name])}
     output_order = _visible_schema_columns(table_name, schemas[table_name])
 

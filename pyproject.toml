@@ -2,10 +2,10 @@
 name = "plinder"
 dynamic = ["version"]
 dependencies = [
-    "biotite >= 1.2",
+    "biotite >= 1.2,<2", # Peppr 0.13 still uses Biotite 1.x transformations.
     "numpy",
     "threadpoolctl>=3.6",
-    "pandas",
+    "pandas>=2,<3", # Keep the pandas 2 dtype behavior used by release collation.
     "pydantic",
     "tqdm",
     "peppr>=0.13",
@@ -13,7 +13,7 @@ dependencies = [
     "rdkit>=2025.09.1",
     "pyarrow",
     "omegaconf",
-    "duckdb>=1.5",
+    "duckdb>=1.5,<2", # DuckDB 2 changes relation APIs and Parquet output schemas.
     "cloudpathlib>=0.25,<0.26",
 ]
 description = "PLINDER: Protein & Ligand INteraction Dataset and Evaluation Resource"
@@ -33,6 +33,7 @@ Issues = "https://github.com/plinder-org/plinder/issues"
 plinder_download = "plinder.core.index.utils:download_plinder_cmd"
 plinder_eval = "plinder.eval.cli:main"
 plinder_prepare_release = "plinder.data.pipeline.public_release:main"
+plinder_build_protein_na_contacts = "plinder.data.pipeline.protein_nucleic_acid:main"
 
 [project.optional-dependencies]
 data = ["google-cloud-storage", "gcsfs", "numba"]

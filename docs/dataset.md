@@ -34,6 +34,8 @@ PLINDER-<release-month>/
 │   ├── interface_apo_structures.parquet
 │   ├── ligand_pocket_membership.parquet
 │   ├── ligand_pocket_residues.parquet
+│   ├── protein_nucleic_acid_contacts/       # optional, one Parquet file per PDB shard
+│   ├── protein_nucleic_acid_contact_shards.parquet
 │   ├── ligand_pocket_representatives.parquet
 │   ├── ligand_clusters.parquet
 │   ├── ligand_affinity.parquet
@@ -101,6 +103,8 @@ single query and selects the required relationships from those columns.
   system;
 - `entry_chains`: one polymer chain in a PDB entry;
 - `entry_biounit_chains`: one chain instance in a biological assembly;
+- `protein_nucleic_acid_contacts`: one residue–nucleotide contact in a
+  biological assembly, where the release includes this optional export;
 - `entry_metadata`: experimental and entry-validation metadata;
 - `entry_sources`: the source mmCIF revision used for the release;
 - `interface_annotations`: one protein-chain interface;
@@ -210,6 +214,64 @@ The reconstructed mmCIFs contain the atom, sequence, component, assembly, and
 bond information needed to read them as self-contained PDBx/mmCIF files.
 Asymmetric ligand SDFs preserve the curated bond orders. Assembly-coordinate
 SDFs use the same chemistry with the recorded rigid-body transforms applied.
+
+### Protein–DNA and protein–RNA complexes
+
+Use the protein and nucleic-acid chain types already indexed in the release to
+find mixed biological assemblies. This includes indexed short oligos, even
+when PLINDER gives them a ligand role. Co-membership in an assembly does not
+guarantee contact; use the structure to calculate geometric proximity:
+
+```python
+from plinder.core import (
+    PlinderProteinNucleicAcidComplex,
+    query_protein_nucleic_acid_assemblies,
+)
+
+assemblies = query_protein_nucleic_acid_assemblies(["4fxd", "5fkw"])
+entry = assemblies.iloc[0]
+complex_ = PlinderProteinNucleicAcidComplex(entry.entry_pdb_id, entry.biounit_id)
+contacts = complex_.contacts(cutoff=4.5)
+contacts.to_parquet("protein_na_contacts.parquet", index=False)
+complex_.write_cif("protein_na_complex.cif")
+```
+
+Each contact row identifies a protein residue and a nucleotide by biological
+assembly chain instance (such as `1.A`) and mmCIF `label_seq_id` (not author
+residue numbering). The `pna_id` (for example `pna:4fxd__1__1.C`) scopes a
+contact to one nucleic-acid chain instance, regardless of how many protein
+partners it has. Distances are minimum observed heavy-atom distances in Å.
+`min_distance` includes all nucleotide atoms; `base_distance` and
+`backbone_distance` distinguish standard nucleobase from sugar/phosphate atoms.
+For modified nucleotides, atoms whose region is not clear from the standard
+atom names are reported under `other_distance`. A region distance is null if
+there is no contact to that region within the cutoff. These annotations measure
+proximity, not bond type. `complex_.chains` maps assembly-instance IDs to PDB
+`label_asym_id` values for downstream residue mapping.
+
+The coordinates come from the release-pinned source mmCIF unless a
+`source_mmcif` path is supplied, and follow PLINDER's usual model and
+alternate-location selection.
+
+When the release includes the precomputed **4.5 Å** table, use it to avoid
+reconstructing structures for bulk analyses:
+
+```python
+from plinder.core import query_protein_nucleic_acid_contacts
+
+contacts = query_protein_nucleic_acid_contacts(["4fxd", "5fkw"])
+```
+
+This fetches only the shards for the selected PDB entries and never fetches
+source coordinates. For a whole-table scan, use
+`query_table("protein_nucleic_acid_contacts")`. It verifies every shard against
+the manifest, even when the query has filters. For direct Parquet reads, use
+the manifest-listed files rather than scanning a potentially partial cache directory.
+If the export substitutes a source from the same major revision, the shard
+manifest records the entry, major, pinned minor, and actual minor in
+`source_minor_revision_overrides`. The release pins themselves are unchanged.
+Use the on-demand API for other cutoffs and for releases without the artifact.
+There is no protein–nucleic-acid similarity search.
 
 ### Linked apo chains
 

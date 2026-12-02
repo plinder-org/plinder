@@ -4,12 +4,28 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from re import fullmatch
 from typing import Any
 
 from plinder.core.utils import cpl
 from plinder.core.utils.config import get_config
+
+
+def prune_pna_contact_shards(directory: Path, expected: Iterable[Path]) -> None:
+    """Remove only obsolete, regular files in the PNA shard namespace."""
+    names = {path.name for path in expected}
+    for path in directory.glob("*.parquet"):
+        if (
+            path.name not in names
+            and fullmatch(r"([0-9a-z]{2}|empty)\.parquet", path.name)
+            and not path.is_symlink()
+            and path.is_file()
+        ):
+            path.unlink(missing_ok=True)
 
 
 def _require_file(path: Path, *, description: str) -> Path:
@@ -52,6 +68,13 @@ RELEASE_PATHS = {
     "alignment_chain_lookup": "index/alignment_chain_lookup.parquet",
     "ligand_pocket_membership": "index/ligand_pocket_membership.parquet",
     "ligand_pocket_residues": "index/ligand_pocket_residues.parquet",
+    "protein_nucleic_acid_contacts": "index/protein_nucleic_acid_contacts",
+    "protein_nucleic_acid_contact_shard": (
+        "index/protein_nucleic_acid_contacts/{shard}.parquet"
+    ),
+    "protein_nucleic_acid_contact_manifest": (
+        "index/protein_nucleic_acid_contact_shards.parquet"
+    ),
     "ligand_pocket_representatives": ("index/ligand_pocket_representatives.parquet"),
     "ligand_clusters": "index/ligand_clusters.parquet",
     "ligand_affinity": "index/ligand_affinity.parquet",
@@ -158,6 +181,17 @@ RELEASE_TABLES: dict[str, dict[str, Any]] = {
             "ligand_id",
             "chain_instance",
             "residue_label_seq_id",
+        ),
+    },
+    "protein_nucleic_acid_contacts": {
+        "artifact": "protein_nucleic_acid_contacts",
+        "optional": True,
+        "row_description": "protein-residue/nucleotide contact in a biological assembly",
+        "primary_key": (
+            "pna_id",
+            "protein_chain",
+            "protein_label_seq_id",
+            "nucleic_acid_label_seq_id",
         ),
     },
     "ligand_pocket_representatives": {
@@ -267,6 +301,90 @@ class PlinderRelease:
                 f"PLINDER release artifact {name!r} is unavailable at {path}"
             )
         return path
+
+    def _pna_contact_manifest(
+        self, *, optional: bool = False
+    ) -> dict[str, dict[str, Any]]:
+        """Read the authoritative shard list and footer expectations."""
+        import pyarrow.parquet as pq
+
+        try:
+            manifest = self.fetch("protein_nucleic_acid_contact_manifest")
+        except FileNotFoundError:
+            if optional:
+                return {}
+            raise
+        rows = pq.read_table(
+            manifest,
+            columns=[
+                "shard",
+                "input_sha256",
+                "num_contacts",
+                "contact_cutoff_angstrom",
+                "source_minor_revision_overrides",
+            ],
+        ).to_pylist()
+        shards = [row["shard"] for row in rows]
+        if (
+            not shards
+            or any(
+                not isinstance(shard, str)
+                or fullmatch(r"[0-9a-z]{2}|empty", shard) is None
+                for shard in shards
+            )
+            or len(set(shards)) != len(shards)
+            or ("empty" in shards and len(shards) != 1)
+        ):
+            raise ValueError(f"Invalid PNA contact shard list in {manifest}")
+        return {row["shard"]: row for row in rows}
+
+    def fetch_pna_contact_shards(
+        self,
+        *,
+        optional: bool = False,
+        force_progress: bool = False,
+        shards: Iterable[str] | None = None,
+    ) -> list[Path]:
+        """Resolve and verify all published PNA shards, or a requested subset."""
+        manifest = self._pna_contact_manifest(optional=optional)
+        selected = set(manifest) if shards is None else manifest.keys() & set(shards)
+        paths_by_shard = {
+            shard: self.path("protein_nucleic_acid_contact_shard", shard=shard)
+            for shard in sorted(selected)
+        }
+        paths = list(paths_by_shard.values())
+        if self.data_dir is None and paths:
+            cpl.download_paths(paths=paths, force_progress=force_progress)
+        missing = [path.name for path in paths if not path.is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"Incomplete PNA contact export: {len(missing)} listed shards "
+                f"are missing ({', '.join(missing[:5])})"
+            )
+        if paths:
+            import pyarrow.parquet as pq
+
+            for shard, path in paths_by_shard.items():
+                row = manifest[shard]
+                footer = pq.read_metadata(path)
+                metadata = footer.metadata or {}
+                expected_overrides = {
+                    item["entry_pdb_id"]: [item["major"], item["actual_minor"]]
+                    for item in row["source_minor_revision_overrides"]
+                }
+                if (
+                    metadata.get(b"input_sha256") != row["input_sha256"].encode()
+                    or footer.num_rows != row["num_contacts"]
+                    or metadata.get(b"contact_cutoff_angstrom")
+                    != str(row["contact_cutoff_angstrom"]).encode()
+                    or json.loads(metadata.get(b"source_revision_overrides", b"{}"))
+                    != expected_overrides
+                ):
+                    raise ValueError(
+                        f"Stale PNA contact shard {path}: footer does not match "
+                        "the release manifest"
+                    )
+        return paths
 
     def table(self, name: str) -> dict[str, Any]:
         """Return the path name, row description, and key for a release table."""

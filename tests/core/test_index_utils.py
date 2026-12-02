@@ -2,6 +2,7 @@
 # Distributed under the terms of the Apache License 2.0
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -170,3 +171,70 @@ def test_download_can_skip_large_artifact_groups(mock_cpl, monkeypatch):
     }
     assert requested
     assert large_paths.isdisjoint(requested)
+
+
+@pytest.mark.parametrize(
+    "export", ["absent", "partial", "stale", "complete", "offline"]
+)
+def test_bulk_pna_download_requires_manifest_shards(
+    tmp_path, monkeypatch, export, pna_cache
+):
+    import plinder.core.release as release_module
+    from plinder.core.utils import cpl
+
+    monkeypatch.setenv("PLINDER_OFFLINE", "true" if export == "offline" else "false")
+    monkeypatch.delenv("PLINDER_OFFLINE_MODE", raising=False)
+    config = SimpleNamespace(
+        data=SimpleNamespace(plinder_dir=tmp_path, plinder_remote="https://example.org")
+    )
+    monkeypatch.setattr(utils, "get_config", lambda **kwargs: config)
+    monkeypatch.setattr(release_module, "get_config", lambda: config)
+    manifest_name = "protein_nucleic_acid_contact_manifest"
+    manifest_rel = utils.RELEASE_PATHS[manifest_name]
+    monkeypatch.setattr(utils, "_DOWNLOAD_GROUPS", (("PNA", (manifest_name,), True),))
+    manifest, directory, write_shard = pna_cache
+    retired = directory / "zz.parquet"
+    retired.touch()
+    backup = directory / "le-backup.parquet"
+    backup.touch()
+    if export == "absent":
+        manifest.unlink()
+    elif export == "offline":
+        write_shard("le")
+        write_shard("xy")
+
+    requested = []
+
+    def get_path(*, rel):
+        assert rel == manifest_rel
+        requested.append(rel)
+        return manifest
+
+    def download_paths(*, paths, force_progress):
+        assert force_progress
+        requested.extend(path.name for path in paths)
+        for path in paths:
+            if export == "offline" or (
+                export == "partial" and path.name == "xy.parquet"
+            ):
+                continue
+            stale = "input" if export == "stale" and path.stem == "xy" else None
+            write_shard(path.stem, stale=stale)
+
+    monkeypatch.setattr(cpl, "get_plinder_path", get_path)
+    monkeypatch.setattr(cpl, "download_paths", download_paths)
+    if export == "partial":
+        with pytest.raises(FileNotFoundError, match=r"Incomplete.*xy\.parquet"):
+            utils.download_plinder_cmd(["--yes"])
+    elif export == "stale":
+        with pytest.raises(ValueError, match=r"Stale PNA contact shard .*xy.parquet"):
+            utils.download_plinder_cmd(["--yes"])
+    else:
+        utils.download_plinder_cmd(["--yes"])
+    assert requested == (
+        [manifest_rel]
+        if export == "absent"
+        else [manifest_rel, "le.parquet", "xy.parquet"]
+    )
+    assert backup.is_file()
+    assert retired.is_file() == (export != "complete")

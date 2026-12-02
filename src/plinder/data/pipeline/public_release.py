@@ -11,9 +11,14 @@ import tempfile
 from pathlib import Path
 
 from plinder.core.release import RELEASE_PATHS, RELEASE_TABLES
+from plinder.data.pipeline.protein_nucleic_acid import validate_contact_artifacts
 
 _FILE_ARTIFACTS = (
-    *(table["artifact"] for table in RELEASE_TABLES.values()),
+    *(
+        table["artifact"]
+        for table in RELEASE_TABLES.values()
+        if not table.get("optional")
+    ),
     "ligand_similarity_scores",
     "interface_similarity_scores",
     "interface_half_similarity_scores",
@@ -36,8 +41,16 @@ _SEARCH_DATABASES = (
 _OPTIONAL = {"monomer_similarity_scores", "monomer_mmseqs", "monomer_foldseek"}
 
 
-def _public_files(source: Path) -> list[Path]:
+def _public_files(
+    source: Path, *, require_protein_na_contacts: bool = False
+) -> list[Path]:
     files = {Path(RELEASE_PATHS[name]) for name in _FILE_ARTIFACTS}
+    files.update(
+        path.relative_to(source)
+        for path in validate_contact_artifacts(
+            source, required=require_protein_na_contacts
+        )
+    )
     for name in _PARQUET_DIRECTORIES:
         directory = source / RELEASE_PATHS.get(name, name)
         if not directory.is_dir():
@@ -95,7 +108,12 @@ def _public_files(source: Path) -> list[Path]:
 
 
 def prepare_public_release(
-    source: Path, destination: Path, *, replace: bool = False, copy: bool = False
+    source: Path,
+    destination: Path,
+    *,
+    replace: bool = False,
+    copy: bool = False,
+    require_protein_na_contacts: bool = False,
 ) -> int:
     """Stage only public files beside an ingest; return the number of files."""
     source = source.resolve(strict=True)
@@ -112,7 +130,9 @@ def prepare_public_release(
         raise FileExistsError(destination)
     if destination.exists() and not destination.is_dir():
         raise NotADirectoryError(destination)
-    files = _public_files(source)
+    files = _public_files(
+        source, require_protein_na_contacts=require_protein_na_contacts
+    )
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(
         tempfile.mkdtemp(prefix=f".{destination.name}-", dir=destination.parent)
@@ -155,9 +175,18 @@ def main() -> None:
     parser.add_argument(
         "--copy", action="store_true", help="copy bytes instead of hard-linking"
     )
+    parser.add_argument(
+        "--require-protein-na-contacts",
+        action="store_true",
+        help="require a complete protein–nucleic-acid contact export",
+    )
     args = parser.parse_args()
     count = prepare_public_release(
-        args.working, args.public, replace=args.replace, copy=args.copy
+        args.working,
+        args.public,
+        replace=args.replace,
+        copy=args.copy,
+        require_protein_na_contacts=args.require_protein_na_contacts,
     )
     print(f"Prepared {count} public files in {args.public}")
 
