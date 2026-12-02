@@ -211,6 +211,43 @@ bond information needed to read them as self-contained PDBx/mmCIF files.
 Asymmetric ligand SDFs preserve the curated bond orders. Assembly-coordinate
 SDFs use the same chemistry with the recorded rigid-body transforms applied.
 
+### Protein–DNA and protein–RNA complexes
+
+Use the protein and nucleic-acid chain types already indexed in the release to
+find mixed biological assemblies. This includes indexed short oligos, even
+when PLINDER gives them a ligand role. Co-membership in an assembly does not
+guarantee contact; use the structure to calculate geometric proximity:
+
+```python
+from plinder.core import (
+    PlinderProteinNucleicAcidComplex,
+    query_protein_nucleic_acid_assemblies,
+)
+
+assemblies = query_protein_nucleic_acid_assemblies(["4fxd", "5fkw"])
+entry = assemblies.iloc[0]
+complex_ = PlinderProteinNucleicAcidComplex(entry.entry_pdb_id, entry.biounit_id)
+contacts = complex_.contacts(cutoff=4.5)
+contacts.to_parquet("protein_na_contacts.parquet", index=False)
+complex_.write_cif("protein_na_complex.cif")
+```
+
+Each contact row identifies a protein residue and a nucleotide by biological
+assembly chain instance (such as `1.A`) and mmCIF `label_seq_id` (not author
+residue numbering). Distances are minimum observed heavy-atom distances in Å.
+`min_distance` includes all nucleotide atoms; `base_distance` and
+`backbone_distance` distinguish standard nucleobase from sugar/phosphate atoms.
+For modified nucleotides, atoms whose region is not clear from the standard
+atom names are reported under `other_distance`. A region distance is null if
+there is no contact to that region within the cutoff. These annotations measure
+proximity, not bond type. `complex_.chains` maps assembly-instance IDs to PDB
+`label_asym_id` values for downstream residue mapping.
+
+The coordinates come from the release-pinned source mmCIF unless a
+`source_mmcif` path is supplied, and follow PLINDER's usual model and
+alternate-location selection. Contacts are computed on demand; no new
+release table or protein–nucleic-acid similarity search is required.
+
 ### Linked apo chains
 
 `linked_apo_structures` associates a holo ligand system with ranked
