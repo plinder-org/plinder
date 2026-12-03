@@ -115,7 +115,8 @@ def read_partitioned_scores(
     numeric = artifact == "ligand_scores"
     data: dict[str, list[str]] = manifest["data"]
     targets: dict[str, list[str]] = manifest["targets"]
-    branches = [filters] if isinstance(filters[0], tuple) else filters
+    # Arrow accepts either list or tuple predicates in a flat conjunction.
+    branches = [filters] if isinstance(filters[0][0], str) else filters
     selected: set[str] = set()
     index_cache: dict[str, pd.DataFrame] = {}
     for branch in branches:

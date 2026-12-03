@@ -627,6 +627,46 @@ def test_annotate_custom_cif_files_keeps_interface_only_entries(test_dir, tmp_pa
     assert not pd.read_parquet(annotations.interface_annotations).empty
 
 
+def test_auto_annotation_skips_only_models_missing_ligand_bonds(
+    test_dir, tmp_path, monkeypatch
+):
+    import yaml
+
+    from plinder.data.annotations import ligand_utils
+    from plinder.data.annotations.cif_utils import (
+        MissingBondOrderError,
+        enrich_cif_with_smiles_bonds,
+        read_mmcif_file,
+    )
+
+    monkeypatch.setattr(ligand_utils, "BINDING_AFFINITY", {})
+    source = test_dir / "custom_cif/boltz_8c3u_input_model_0.cif"
+    config = yaml.safe_load((test_dir / "custom_cif/boltz_8c3u_input.yaml").read_text())
+    smiles = next(
+        item["ligand"]["smiles"] for item in config["sequences"] if "ligand" in item
+    )
+    bonded = tmp_path / "bonded.cif"
+    cif = read_mmcif_file(source)
+    enrich_cif_with_smiles_bonds(cif, ligand_smiles={"LIG": smiles})
+    cif.write(str(bonded))
+
+    result = custom.annotate_custom_cif_files(
+        [source, bonded],
+        work_dir=tmp_path / "auto",
+        include_ligands=None,
+        interface_annotate_prodigy=False,
+    )
+    assert result.entries_by_structure["bonded"].systems
+    unbonded = result.entries_by_structure[source.stem]
+    assert unbonded.chains and not unbonded.systems
+    assert set(pd.read_parquet(result.annotation_table)["entry_pdb_id"]) == {"bonded"}
+
+    with pytest.raises(MissingBondOrderError):
+        custom.annotate_custom_cif_files(
+            [source], work_dir=tmp_path / "strict", include_ligands=True
+        )
+
+
 def test_annotate_custom_cif_files_keeps_protein_only_entries(test_dir, tmp_path):
     cif = test_dir / "interfaces/cm/pdb_00007cma/pdb_00007cma_xyz-enrich.cif.gz"
 

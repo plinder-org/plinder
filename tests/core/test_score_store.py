@@ -45,6 +45,8 @@ def _canonical(frame):
     "filters",
     [
         [("query_system", "==", "1abc__1")],
+        [["query_system", "==", "1abc__1"], ["similarity", ">", 50]],
+        [[["query_system", "==", "1abc__1"]], [["target_system", "==", "1abc__1"]]],
         [("target_system", "==", "2def__1")],
         [("target_system", "in", {"2def__1", "1abc__1"})],
         [("query_system", "==", "not-present")],

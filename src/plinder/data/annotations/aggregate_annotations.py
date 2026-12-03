@@ -3043,9 +3043,18 @@ class Entry(DocBaseModel):
             }
             for system_id, system in self.systems.items()
         }
+        # Artifact ligands do not contribute to the system's receptor grouping,
+        # but their own per-ligand pocket export still needs these residues.
+        ligand_pocket_chain_ids = {
+            instance_chain.split(".", maxsplit=1)[-1]
+            for system in self.systems.values()
+            for ligand in system.ligands
+            for instance_chain in ligand.neighboring_residues
+        }
         failed_chains = set()
         for chain_id in sorted(
-            {chain for chains in system_chain_ids.values() for chain in chains}
+            ligand_pocket_chain_ids
+            | {chain for chains in system_chain_ids.values() for chain in chains}
         ):
             try:
                 self.chains[chain_id].set_validation(doc, thresholds)

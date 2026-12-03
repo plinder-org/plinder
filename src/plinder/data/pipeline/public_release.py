@@ -13,6 +13,7 @@ from pathlib import Path
 
 from plinder.core.release import RELEASE_PATHS, RELEASE_TABLES
 from plinder.core.scores.store import SCORE_KEYS
+from plinder.data.pipeline.score_store import validate_score_store_source
 
 _FILE_ARTIFACTS = (
     *(table["artifact"] for table in RELEASE_TABLES.values()),
@@ -66,6 +67,7 @@ def _public_files(source: Path) -> list[Path]:
                         (source / root).resolve()
                     )
                     files.add(root / path)
+        validate_score_store_source(source / RELEASE_PATHS[artifact], payload)
     for name in _PARQUET_DIRECTORIES:
         directory = source / RELEASE_PATHS.get(name, name)
         if not directory.is_dir():

@@ -1633,6 +1633,26 @@ def test_final_validation_rejects_incorrect_unresolved_fraction(tmp_path: Path) 
         run_collation(tmp_path, threads=1, memory_limit="1GB")
 
 
+@pytest.mark.parametrize("missing", [True, False])
+def test_shard_compiles_legacy_chain_sidecars(tmp_path: Path, missing: bool) -> None:
+    _write_release(tmp_path)
+    chain_path = tmp_path / "raw_entries/ab/1abc/entry_chains.parquet"
+    chains = pd.read_parquet(chain_path)
+    chains.loc[0, "chain_num_unresolved_residues"] = 30
+    if missing:
+        chains = chains.drop(columns="chain_unresolved_fraction")
+    else:
+        chains.loc[0, "chain_unresolved_fraction"] = None
+    chains.to_parquet(chain_path, index=False)
+
+    run_collation(tmp_path, threads=1, memory_limit="1GB")
+
+    installed = pd.read_parquet(tmp_path / "index/entry_chains.parquet")
+    assert installed.loc[
+        installed["entry_pdb_id"].eq("1abc"), "chain_unresolved_fraction"
+    ].tolist() == [0.1, 0.0]
+
+
 def test_final_validation_rejects_missing_chain_sequence(tmp_path: Path) -> None:
     _write_release(tmp_path)
     chain_path = tmp_path / "raw_entries/ab/1abc/entry_chains.parquet"

@@ -55,6 +55,9 @@ def search(
     when the input contains interacting chains.
     ``'auto'`` (the default) runs the comparisons supported by the input;
     ``'all'`` selects all feature families, skipping unavailable comparisons.
+    In these modes, a structure missing ligand bond orders is searched without
+    its ligands; other inputs in the batch are unaffected. For ligand scoring,
+    supply a bonded mmCIF or a receptor with ligand SDFs.
     FASTA supports
     pocket and interface-site discovery, but not ligand or complete-interface
     comparisons.

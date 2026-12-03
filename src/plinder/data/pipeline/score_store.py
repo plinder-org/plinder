@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import shutil
 import tempfile
@@ -32,6 +33,70 @@ def _literal(value: str | Path) -> str:
 
 def _identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
+
+
+def _score_scan(source: Path) -> str:
+    inputs = source / "**/*.parquet" if source.is_dir() else source
+    return f"read_parquet({_literal(inputs)}, hive_partitioning=true)"
+
+
+def _source_signature(source: Path) -> str:
+    """Identify unchanged source files without rereading score rows."""
+    files = sorted(source.rglob("*.parquet")) if source.is_dir() else [source]
+    root = source if source.is_dir() else source.parent
+    digest = hashlib.sha256()
+    for path in files:
+        stat = path.stat()
+        record = (
+            path.relative_to(root).as_posix(),
+            stat.st_ino,
+            stat.st_size,
+            stat.st_mtime_ns,
+        )
+        digest.update(json.dumps(record).encode())
+    return digest.hexdigest()
+
+
+def _fingerprint_sql(columns: str) -> str:
+    return (
+        f"count(*), coalesce(sum(CAST(hash({columns}) AS HUGEINT)), 0), "
+        f"coalesce(bit_xor(hash({columns})), 0)"
+    )
+
+
+def validate_score_store_source(source: Path, manifest: dict[str, Any]) -> None:
+    """Reject a store whose logical rows do not match the current score export."""
+    signature = _source_signature(source)
+    if manifest.get("source_signature") == signature:
+        return
+    artifact = manifest["artifact"]
+    stale = f"stale score store for {artifact}; re-export it before publishing"
+    # Older manifests have no file signature, and identical copies can have
+    # new inodes. Verify those by streaming the source through the same row
+    # fingerprint used at export, without a release-wide sort.
+    try:
+        schema = pa.ipc.read_schema(
+            pa.BufferReader(base64.b64decode(manifest["schema"]))
+        )
+        expected = (
+            manifest["rows"],
+            manifest["fingerprint"]["hash_sum"],
+            manifest["fingerprint"]["hash_xor"],
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(stale) from exc
+    if not schema.equals(pq.ParquetDataset(source).schema):
+        raise ValueError(stale)
+    columns = ", ".join(_identifier(name) for name in schema.names)
+    with tempfile.TemporaryDirectory(prefix="score-store-check-") as scratch:
+        with _connection(2, "2GB", Path(scratch)) as con:
+            row = con.execute(
+                f"SELECT {_fingerprint_sql(columns)} FROM {_score_scan(source)}"
+            ).fetchone()
+    if row is None or (int(row[0]), str(row[1]), str(row[2])) != expected:
+        raise ValueError(stale)
+    if _source_signature(source) != signature:
+        raise ValueError(f"score export changed during validation: {source}")
 
 
 def _bucket(column: str, *, numeric: bool) -> str:
@@ -85,9 +150,7 @@ def _sort_bucket(
             f"COPY (SELECT {columns} FROM {raw} ORDER BY {order}) "
             f"TO {_literal(sorted_file)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 32768)"
         )
-        fingerprint = (
-            f"count(*), sum(CAST(hash({columns}) AS HUGEINT)), bit_xor(hash({columns}))"
-        )
+        fingerprint = _fingerprint_sql(columns)
         before = con.execute(f"SELECT {fingerprint} FROM {raw}").fetchone()
         after = con.execute(
             f"SELECT {fingerprint} FROM read_parquet({_literal(sorted_file)})"
@@ -181,6 +244,7 @@ def export_score_store(
         raise ValueError("score-store input and output must be separate")
     if threads < 1:
         raise ValueError("threads must be positive")
+    source_signature = _source_signature(input_path)
     dataset = pq.ParquetDataset(input_path)
     schema = dataset.schema
     # Arrow schemas record dictionary types, not their values. Keep the Hive
@@ -201,9 +265,6 @@ def export_score_store(
             ).decode()
     columns = ", ".join(_identifier(name) for name in schema.names)
     numeric = artifact == "ligand_scores"
-    inputs = (
-        str(input_path / "**/*.parquet") if input_path.is_dir() else str(input_path)
-    )
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{artifact}-", dir=output.parent))
     scratch = scratch_dir or staging / "scratch"
@@ -211,8 +272,7 @@ def export_score_store(
     try:
         with _connection(threads, memory_limit, scratch) as con:
             con.execute(
-                f"CREATE VIEW scores AS SELECT {columns} FROM "
-                f"read_parquet({_literal(inputs)}, hive_partitioning=true)"
+                f"CREATE VIEW scores AS SELECT {columns} FROM {_score_scan(input_path)}"
             )
             count = int(con.execute("SELECT count(*) FROM scores").fetchone()[0])
             print(f"{artifact}: exporting {count:,} rows", flush=True)
@@ -287,12 +347,15 @@ def export_score_store(
                 targets.setdefault(bucket, []).append(
                     path.relative_to(staging).as_posix()
                 )
+        if _source_signature(input_path) != source_signature:
+            raise ValueError(f"score export changed during sharding: {input_path}")
         manifest: dict[str, Any] = {
             "version": 1,
             "artifact": artifact,
             "schema": base64.b64encode(schema.serialize().to_pybytes()).decode(),
             "partition_dictionaries": partition_dictionaries,
             "rows": count,
+            "source_signature": source_signature,
             "fingerprint": {
                 "hash_sum": str(fingerprint_sum),
                 "hash_xor": str(fingerprint_xor),

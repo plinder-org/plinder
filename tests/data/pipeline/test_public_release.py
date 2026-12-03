@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from plinder.core.release import RELEASE_PATHS
@@ -11,6 +12,7 @@ from plinder.data.pipeline.public_release import (
     _SEARCH_DATABASES,
     prepare_public_release,
 )
+from plinder.data.pipeline.score_store import export_score_store
 
 
 def _working_release(root: Path) -> None:
@@ -103,31 +105,59 @@ def test_public_release_replacement_drops_old_files(tmp_path: Path) -> None:
     ).stat().st_ino
 
 
+def _interface_scores(working: Path, score: int) -> None:
+    pd.DataFrame(
+        {
+            "query_system": ["1abc__1"],
+            "target_system": ["2def__1"],
+            "similarity": [score],
+        }
+    ).to_parquet(working / RELEASE_PATHS["interface_similarity_scores"], index=False)
+
+
+@pytest.mark.parametrize("legacy_manifest", [False, True])
 def test_public_release_includes_only_completed_score_store_files(
-    tmp_path: Path,
+    tmp_path: Path, legacy_manifest: bool
 ) -> None:
     working = tmp_path / "working"
     _working_release(working)
+    _interface_scores(working, 91)
+    manifest = export_score_store(working, working, "interface_similarity_scores")
     root = working / "score_store/interface_similarity_scores"
-    root.mkdir(parents=True)
-    (root / "data.parquet").write_bytes(b"scores")
-    (root / "target.parquet").write_bytes(b"index")
+    if legacy_manifest:
+        manifest.pop("source_signature")
+        (root / "manifest.json").write_text(json.dumps(manifest))
     (root / "unlisted.parquet").write_bytes(b"private work")
-    (root / "manifest.json").write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "artifact": "interface_similarity_scores",
-                "data": {"ab": ["data.parquet"]},
-                "targets": {"de": ["target.parquet"]},
-            }
-        )
-    )
     public = tmp_path / "public"
     prepare_public_release(working, public)
     assert (public / root.relative_to(working) / "manifest.json").is_file()
-    assert (public / root.relative_to(working) / "data.parquet").is_file()
+    for group in ("data", "targets"):
+        for files in manifest[group].values():
+            assert all(
+                (public / root.relative_to(working) / name).is_file() for name in files
+            )
     assert not (public / root.relative_to(working) / "unlisted.parquet").exists()
+
+
+def test_public_release_rejects_stale_score_store_with_unchanged_row_count(
+    tmp_path: Path,
+) -> None:
+    working = tmp_path / "working"
+    public = tmp_path / "public"
+    _working_release(working)
+    _interface_scores(working, 91)
+    export_score_store(working, working, "interface_similarity_scores")
+    prepare_public_release(working, public, copy=True)
+
+    _interface_scores(working, 80)
+    with pytest.raises(
+        ValueError, match="stale score store.*interface_similarity_scores"
+    ):
+        prepare_public_release(working, public, replace=True, copy=True)
+
+    assert pd.read_parquet(public / RELEASE_PATHS["interface_similarity_scores"])[
+        "similarity"
+    ].tolist() == [91]
 
 
 def test_public_release_rejects_score_store_traversal(tmp_path: Path) -> None:

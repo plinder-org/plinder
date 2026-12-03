@@ -827,7 +827,7 @@ def annotate_custom_cif_files(
     assembly_ids: Iterable[str] | None = None,
     ligand_smiles_dict: Mapping[str, str] | None = None,
     ligand_ccd_code_dict: Mapping[str, str] | None = None,
-    include_ligands: bool = True,
+    include_ligands: bool | None = True,
     include_interfaces: bool = True,
     interface_annotate_prodigy: bool = True,
     data_dir: Path | None = None,
@@ -839,10 +839,13 @@ def annotate_custom_cif_files(
     to every input file; callers with different meanings for a repeated
     component name such as ``LIG`` should score those files in separate calls.
     Generated SDFs live under ``ligand_sdf_root/<entry>/ligand_files`` and
-    contain the bond orders assigned during custom-CIF ingest.
+    contain the bond orders assigned during custom-CIF ingest. Use
+    ``include_ligands=None`` to retry only inputs missing ligand bond orders
+    without ligand annotation.
     """
     from plinder.core.scores.entries import entry_views_from_df
     from plinder.data.annotations.aggregate_annotations import Entry
+    from plinder.data.annotations.cif_utils import MissingBondOrderError
 
     sources = tuple(sorted((Path(path) for path in cif_files), key=str))
     if not sources:
@@ -866,10 +869,8 @@ def annotate_custom_cif_files(
         else assembly_ids
     )
 
-    annotated: dict[str, Any] = {}
-    entry_ids: set[str] = set()
-    for structure_id, source in zip(structure_ids, sources, strict=True):
-        entry = Entry.from_custom_cif_file(
+    def annotate(structure_id: str, source: Path, with_ligands: bool) -> Entry:
+        return Entry.from_custom_cif_file(
             None if structure_mode == "pdb" else structure_id,
             source,
             ligand_smiles_dict=(
@@ -878,14 +879,25 @@ def annotate_custom_cif_files(
             ligand_ccd_code_dict=(
                 dict(ligand_ccd_code_dict) if ligand_ccd_code_dict is not None else None
             ),
-            save_folder=ligand_sdf_root if include_ligands else None,
+            save_folder=ligand_sdf_root if with_ligands else None,
             structure_mode=structure_mode,
             assembly_ids=requested_assemblies,
-            include_ligands=include_ligands,
+            include_ligands=with_ligands,
             include_interfaces=include_interfaces,
             interface_annotate_prodigy=interface_annotate_prodigy,
             data_dir=data_dir,
         )
+
+    annotated: dict[str, Any] = {}
+    entry_ids: set[str] = set()
+    for structure_id, source in zip(structure_ids, sources, strict=True):
+        try:
+            entry = annotate(structure_id, source, include_ligands is not False)
+        except MissingBondOrderError as exc:
+            if include_ligands is not None:
+                raise
+            LOG.warning("Skipping ligand annotation for %s: %s", source, exc)
+            entry = annotate(structure_id, source, False)
         entry_id = str(entry.pdb_id)
         if entry_id in entry_ids:
             raise ValueError(
@@ -3161,8 +3173,9 @@ def score_custom_cif_files(
     scores use each PLINDER ligand pocket as the directed query and each
     custom protein chain as a ligand-free target, so ``include_ligands=False``
     still yields protein metrics and ``pocket_fident``. Passing ``None`` for
-    ligand inclusion annotates that feature and emits its score table only
-    when the custom structures contain a proper ligand. Interface-site scores
+    ligand inclusion retries structures missing ligand bond orders without
+    ligand annotation, and emits a ligand score table only when at least one
+    custom structure contains a proper ligand. Interface-site scores
     map known sites onto each custom chain, even without a binding partner;
     complete-interface scores require an interface in the custom structure.
     Set ``include_interfaces=False`` to skip both interface outputs.
@@ -3185,7 +3198,6 @@ def score_custom_cif_files(
         if assembly_ids is not None and not isinstance(assembly_ids, str)
         else assembly_ids
     )
-    annotate_ligands = include_ligands is not False
     annotate_interfaces = include_interfaces is not False
     annotations = annotate_custom_cif_files(
         sources,
@@ -3194,7 +3206,7 @@ def score_custom_cif_files(
         assembly_ids=requested_assemblies,
         ligand_smiles_dict=ligand_smiles_dict,
         ligand_ccd_code_dict=ligand_ccd_code_dict,
-        include_ligands=annotate_ligands,
+        include_ligands=include_ligands,
         include_interfaces=annotate_interfaces,
         interface_annotate_prodigy=interface_annotate_prodigy,
         data_dir=data_dir,

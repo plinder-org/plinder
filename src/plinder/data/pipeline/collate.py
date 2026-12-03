@@ -18,6 +18,7 @@ from uuid import uuid4
 
 import duckdb
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from plinder.core.utils.files import write_json_atomic
@@ -1056,8 +1057,32 @@ def _normalize_table(
     *,
     optional_columns: set[str] | frozenset[str] = frozenset(),
 ) -> pa.Table:
+    table = pq.read_table(path)
+    if schema == ENTRY_CHAIN_SCHEMA and {
+        "chain_length",
+        "chain_num_unresolved_residues",
+    }.issubset(table.column_names):
+        length = table["chain_length"]
+        unresolved = table["chain_num_unresolved_residues"]
+        valid = pc.and_kleene(
+            pc.greater(length, 0),
+            pc.and_kleene(
+                pc.greater_equal(unresolved, 0), pc.less_equal(unresolved, length)
+            ),
+        )
+        # As in the SQL projection, leave undefined counts/lengths null and
+        # preserve supplied values for final validation.
+        denominator = pc.if_else(valid, pc.cast(length, pa.float64()), None)
+        fraction = pc.divide(pc.cast(unresolved, pa.float64()), denominator)
+        name = "chain_unresolved_fraction"
+        index = table.schema.get_field_index(name)
+        if index < 0:
+            table = table.append_column(name, fraction)
+        else:
+            fraction = pc.coalesce(pc.cast(table[name], pa.float64()), fraction)
+            table = table.set_column(index, name, fraction)
     return _normalize_arrow_table(
-        pq.read_table(path), path, schema, optional_columns=optional_columns
+        table, path, schema, optional_columns=optional_columns
     )
 
 
