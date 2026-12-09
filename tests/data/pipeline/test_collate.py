@@ -1633,6 +1633,19 @@ def test_final_validation_rejects_incorrect_unresolved_fraction(tmp_path: Path) 
         run_collation(tmp_path, threads=1, memory_limit="1GB")
 
 
+def test_normalize_empty_chain_sidecar(tmp_path: Path) -> None:
+    path = tmp_path / "entry_chains.parquet"
+    schema = collate_module.ENTRY_CHAIN_SCHEMA
+    # Like an empty chains_to_df() result, object columns serialize as Arrow nulls.
+    pd.DataFrame(columns=schema.names).to_parquet(path, index=False)
+    assert pq.read_schema(path).field("chain_length").type == pa.null()
+
+    normalized = collate_module._normalize_table(path, schema)
+
+    assert normalized.num_rows == 0
+    assert normalized.schema.equals(schema)
+
+
 @pytest.mark.parametrize("missing", [True, False])
 def test_shard_compiles_legacy_chain_sidecars(tmp_path: Path, missing: bool) -> None:
     _write_release(tmp_path)

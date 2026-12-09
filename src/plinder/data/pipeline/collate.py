@@ -1058,10 +1058,13 @@ def _normalize_table(
     optional_columns: set[str] | frozenset[str] = frozenset(),
 ) -> pa.Table:
     table = pq.read_table(path)
-    if schema == ENTRY_CHAIN_SCHEMA and {
-        "chain_length",
-        "chain_num_unresolved_residues",
-    }.issubset(table.column_names):
+    if (
+        table.num_rows
+        and schema == ENTRY_CHAIN_SCHEMA
+        and {"chain_length", "chain_num_unresolved_residues"}.issubset(
+            table.column_names
+        )
+    ):
         length = table["chain_length"]
         unresolved = table["chain_num_unresolved_residues"]
         valid = pc.and_kleene(
