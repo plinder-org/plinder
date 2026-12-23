@@ -16,5 +16,3 @@ dependencies:
   - python=3.12.*
   - mmseqs2
   - foldseek
-  # Required by the ingest-only pdb-validation package, not by evaluation.
-  - bioconda::openstructure>=2.12.0

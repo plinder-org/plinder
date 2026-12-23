@@ -17,8 +17,7 @@ $ git clone https://github.com/plinder-org/plinder.git
 ### Creating the Conda environment
 
 The data generation pipeline (`plinder.data`) uses MMseqs2 and Foldseek.
-For ingest validation it also uses `pdb-validation`, whose Python API requires
-OpenStructure. The Conda environment provides these tools.
+The Conda environment provides these tools (OpenStructure is not required).
 If you have not _Conda_ installed yet, we recommend its installation via
 [miniforge](https://github.com/conda-forge/miniforge).
 
