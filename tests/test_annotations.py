@@ -1417,8 +1417,9 @@ def test_ligand_annotation_preserves_interaction_failures(
     )
 
 
+@pytest.mark.parametrize("artifact", [False, True])
 def test_entry_validation_skips_chains_outside_retained_systems(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, artifact
 ) -> None:
     from types import SimpleNamespace
 
@@ -1454,6 +1455,7 @@ def test_entry_validation_skips_chains_outside_retained_systems(
         smiles="CCNCC",
         residue_numbers=[1],
         neighboring_residues={"1.A": [1, 2, 3]},
+        is_artifact=artifact,
     )
     system = System(
         pdb_id="1abc",
@@ -1489,6 +1491,7 @@ def test_entry_validation_skips_chains_outside_retained_systems(
 
     entry.set_validation(validation_path, Path("source.cif"))
 
+    assert system.protein_chains_asym_id == ([] if artifact else ["1.A"])
     assert set(validated) == {"A", "B"}
 
 
