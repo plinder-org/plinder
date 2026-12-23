@@ -1,0 +1,40 @@
+name: Set up the strucsim CCD library
+description: Restore or build strucc's Chemical Component Dictionary from wwPDB
+
+runs:
+  using: composite
+  steps:
+    - name: Locate the CCD library
+      id: ccd
+      shell: bash -l {0}
+      run: |
+        set -euo pipefail
+        printf 'path=%s\n' "$(python -c 'import strucc; print(strucc.DEFAULT_CCD_LIB_PATH)')" >> "$GITHUB_OUTPUT"
+        printf 'month=%s\n' "$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+    - name: Cache the built CCD library
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.ccd.outputs.path }}
+        key: strucsim-ccd-${{ runner.os }}-${{ runner.arch }}-${{ steps.ccd.outputs.month }}-${{ hashFiles('pyproject.toml', 'uv.lock') }}
+    - name: Build the CCD library
+      if: steps.cache.outputs.cache-hit != 'true'
+      env:
+        CCD_LIBRARY: ${{ steps.ccd.outputs.path }}
+      shell: bash -l {0}
+      run: |
+        set -euo pipefail
+        mkdir -p "$(dirname "$CCD_LIBRARY")"
+        temporary=$(mktemp -d "${CCD_LIBRARY}.XXXXXX")
+        trap 'rm -rf -- "$temporary"' EXIT
+        curl --fail --silent --show-error --location --retry 3 \
+          https://files.wwpdb.org/pub/pdb/data/monomers/components.cif.gz \
+          --output "$temporary/components.cif.gz"
+        strucc-build-ccd-library "$temporary/components.cif.gz" "$temporary/ccd.lib"
+        mv -- "$temporary/ccd.lib" "$CCD_LIBRARY"
+    - name: Verify the scorer and dictionary
+      shell: bash -l {0}
+      run: |
+        set -euo pipefail
+        strucsim --help
+        python -c 'import strucc; strucc.get_default_ccd_lib()'

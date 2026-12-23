@@ -1,4 +1,4 @@
-"""Run OpenStructure and PoseBusters on prepared structures.
+"""Run strucsim and PoseBusters on prepared structures.
 
 Results retain the tools' field names and assignments. Reference selection and
 PLINDER's proper-ligand selection belong to the calling workflow.
@@ -28,12 +28,19 @@ def _run(command: list[str], output: Path) -> Iterator[Path]:
     with TemporaryDirectory(dir=output.parent, prefix=".evaluation-") as temporary:
         pending = Path(temporary) / output.name
         with log.open("w") as stream:
-            completed = subprocess.run(
-                [*command, "--output", str(pending)],
-                stdout=stream,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
+            try:
+                completed = subprocess.run(
+                    [*command, "--output", str(pending)],
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    check=False,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    f"Cannot find strucsim executable {command[0]!r}. "
+                    "Install strucsim and build its CCD library; "
+                    "see the PLINDER evaluation guide."
+                ) from exc
         if completed.returncode or not pending.is_file():
             raise RuntimeError(
                 f"{command[0]} failed (exit {completed.returncode}); see {log}: "
@@ -43,35 +50,35 @@ def _run(command: list[str], output: Path) -> Iterator[Path]:
         pending.replace(output)
 
 
-def run_openstructure(
+def run_strucsim(
     model: str | Path,
     reference: str | Path,
     output: str | Path,
     *,
     action: Literal["compare-structures", "compare-ligand-structures"],
     options: Sequence[str] = (),
-    executable: str | Path = "ost",
+    executable: str | Path = "strucsim",
 ) -> dict[str, Any]:
-    """Run an OST comparison and return its complete JSON result.
+    """Run a strucsim comparison and return its complete JSON result.
 
-    ``model`` and ``reference`` are coordinate files accepted by OST. Ligand
+    ``model`` and ``reference`` are coordinate files accepted by strucsim. Ligand
     comparisons include lDDT-PLI, binding-site-superposed RMSD, backbone RMSD
     (``bb_rmsd``) and lDDT-LP. Structure comparisons include lDDT, iLDDT,
     QS-score and DockQ, including penalties for unmapped reference interfaces.
     ``options`` passes additional CLI arguments directly
-    to OST, for example ``["--model-ligands", "pose.sdf"]``. Embedded mmCIF
-    ligands use OST's own detection and chemistry rules.
+    to strucsim, for example ``["--model-ligands", "pose.sdf"]``. Embedded mmCIF
+    ligands use strucsim's own detection and chemistry rules.
 
     The JSON file and a sibling ``.log`` file are retained. Failed comparisons
-    raise an error, including when OST reports FAILURE with a zero exit code.
-    Requires the ``ost`` executable from Bioconda's OpenStructure package.
+    raise an error, including when strucsim reports FAILURE with a zero exit
+    code. Requires the ``strucsim`` executable and a built strucc CCD library.
     """
     metrics = {
         "compare-structures": ["--lddt", "--ilddt", "--qs-score", "--dockq"],
         "compare-ligand-structures": ["--lddt-pli", "--rmsd"],
     }
     if action not in metrics:
-        raise ValueError(f"Unsupported OST action: {action}")
+        raise ValueError(f"Unsupported strucsim action: {action}")
     command = [
         str(executable),
         action,
@@ -85,7 +92,7 @@ def run_openstructure(
     with _run(command, Path(output)) as pending:
         result = json.loads(pending.read_text())
         if not isinstance(result, dict) or result.get("status") != "SUCCESS":
-            raise RuntimeError(f"OpenStructure comparison failed: {result}")
+            raise RuntimeError(f"strucsim comparison failed: {result}")
     return result
 
 

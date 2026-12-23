@@ -8,11 +8,11 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from plinder.eval.commands import run_openstructure, run_posebusters
+from plinder.eval.commands import run_posebusters, run_strucsim
 
 
 @pytest.mark.parametrize("failure", ["exit", "absent", "status", "malformed"])
-def test_failed_ost_run_preserves_previous_result(tmp_path, monkeypatch, failure):
+def test_failed_strucsim_run_preserves_previous_result(tmp_path, monkeypatch, failure):
     output = tmp_path / "result.json"
     output.write_text('{"previous": true}')
 
@@ -27,31 +27,31 @@ def test_failed_ost_run_preserves_previous_result(tmp_path, monkeypatch, failure
 
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises((RuntimeError, json.JSONDecodeError)):
-        run_openstructure(
-            "model.cif", "reference.cif", output, action="compare-structures"
-        )
+        run_strucsim("model.cif", "reference.cif", output, action="compare-structures")
     assert output.read_text() == '{"previous": true}'
     assert output.with_suffix(".json.log").read_text() == "diagnostic from tool"
     assert not list(tmp_path.glob(".evaluation-*"))
 
 
-def test_ost_retains_native_fields_and_arguments(tmp_path, monkeypatch):
+def test_strucsim_retains_native_fields_and_arguments(tmp_path, monkeypatch):
     native = {
         "status": "SUCCESS",
         "dockq": [],
         "dockq_ave_full": 0.0,
-        "future_ost_field": {"value": 3},
+        "strucsim_version": "0.0.1",
     }
     model = tmp_path / "model with spaces.cif"
 
     def run(command, **kwargs):
+        assert command[:2] == ["strucsim", "compare-structures"]
+        assert {"--lddt", "--ilddt", "--qs-score", "--dockq"}.issubset(command)
         assert command[command.index("--model") + 1] == str(model)
         assert "--min-pep-length" in command
         Path(command[-1]).write_text(json.dumps(native))
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(subprocess, "run", run)
-    result = run_openstructure(
+    result = run_strucsim(
         model,
         "reference.cif",
         tmp_path / "result.json",
@@ -59,6 +59,19 @@ def test_ost_retains_native_fields_and_arguments(tmp_path, monkeypatch):
         options=["--min-pep-length", "4"],
     )
     assert result == native
+
+
+def test_missing_strucsim_explains_installation(tmp_path):
+    output = tmp_path / "result.json"
+    with pytest.raises(RuntimeError, match="Install strucsim and build its CCD"):
+        run_strucsim(
+            "model.cif",
+            "reference.cif",
+            output,
+            action="compare-structures",
+            executable=tmp_path / "missing-strucsim",
+        )
+    assert not output.exists()
 
 
 @pytest.mark.parametrize("failure", ["missing_rows", "unloaded_receptor", "empty"])
@@ -86,7 +99,7 @@ def test_posebusters_rejects_incomplete_results(tmp_path, monkeypatch, failure):
     assert not (tmp_path / "result.csv").exists()
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
 def test_native_ligand_comparison_retains_displaced_pose(test_dir, tmp_path):
     from rdkit import Chem
 
@@ -100,7 +113,7 @@ def test_native_ligand_comparison_retains_displaced_pose(test_dir, tmp_path):
         conformer.SetAtomPosition(index, (position.x + 100, position.y, position.z))
     with Chem.SDWriter(str(shifted)) as writer:
         writer.write(molecule)
-    result = run_openstructure(
+    result = run_strucsim(
         system / "receptor.cif",
         system / "receptor.cif",
         tmp_path / "ligands.json",
@@ -119,9 +132,12 @@ def test_native_ligand_comparison_retains_displaced_pose(test_dir, tmp_path):
     assert matched["bb_rmsd"] == pytest.approx(0, abs=1e-3)
     assert matched["lddt_lp"] == pytest.approx(1)
     assert str(shifted) in result["rmsd"]["model_ligand_unassigned_reason"]
+    lddt_pli = result["lddt_pli"]["assigned_scores"][0]
+    assert lddt_pli["score"] == pytest.approx(1)
+    assert lddt_pli["model_ligand"] == str(ligand)
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
 def test_native_interface_comparison_keeps_missing_chain_penalty(test_dir, tmp_path):
     root = test_dir / "reconstructed_systems"
     reference = root / "1avd__1__1.A_2.A__1.D/receptor.cif"
@@ -129,7 +145,7 @@ def test_native_interface_comparison_keeps_missing_chain_penalty(test_dir, tmp_p
         (reference, 1.0),
         (root / "1avd__1__1.A__1.C/receptor.cif", 0.0),
     ]:
-        result = run_openstructure(
+        result = run_strucsim(
             model,
             reference,
             tmp_path / "interface.json",

@@ -20,7 +20,7 @@ from plinder.data.annotations.cif_utils import (
     read_mmcif_file,
 )
 from plinder.data.annotations.save_utils import save_cif_file
-from plinder.eval.commands import run_openstructure
+from plinder.eval.commands import run_strucsim
 from plinder.eval.inputs import prepare_prediction, reference_ligands
 
 
@@ -327,11 +327,11 @@ def test_prepare_boltz_preserves_aromatic_bonds(test_dir, tmp_path):
     )
 
 
-@pytest.mark.skipif(shutil.which("ost") is None, reason="requires OpenStructure CLI")
-def test_prepared_files_work_with_native_ost(complete_model, tmp_path):
+@pytest.mark.skipif(shutil.which("strucsim") is None, reason="requires strucsim CLI")
+def test_prepared_files_work_with_native_strucsim(complete_model, tmp_path):
     prepared = prepare_prediction(complete_model, tmp_path / "prepared")
     ligand = str(prepared.ligands["1.C"])
-    result = run_openstructure(
+    result = run_strucsim(
         prepared.receptor,
         prepared.receptor,
         tmp_path / "comparison.json",

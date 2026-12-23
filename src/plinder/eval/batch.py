@@ -25,7 +25,7 @@ from plinder.core.structure.inputs import (
     find_structure_files,
     read_structure_table,
 )
-from plinder.eval.commands import run_openstructure, run_posebusters
+from plinder.eval.commands import run_posebusters, run_strucsim
 from plinder.eval.inputs import prepare_prediction, reference_ligands
 
 _INTERFACE_METRICS = (
@@ -119,7 +119,9 @@ def _ligand_rows(
         str(path.resolve()): ligand_id for ligand_id, path in reference.ligands.items()
     }
     if set(result["reference_ligands"]) != set(reference_ids):
-        raise ValueError("OST reference ligands differ from the selected reference")
+        raise ValueError(
+            "strucsim reference ligands differ from the selected reference"
+        )
     rows = {
         key: {"ligand_id": value, "status": "success"}
         for key, value in reference_ids.items()
@@ -129,7 +131,7 @@ def _ligand_rows(
         for score in result[metric]["assigned_scores"]:
             key = score["reference_ligand"]
             if key in assigned:
-                raise ValueError(f"OST assigned {key} twice for {metric}")
+                raise ValueError(f"strucsim assigned {key} twice for {metric}")
             assigned.add(key)
             row = rows[key]
             row[metric] = score["score"]
@@ -139,7 +141,7 @@ def _ligand_rows(
                 row.update({key: score[key] for key in ("bb_rmsd", "lddt_lp")})
         unassigned = result[metric]["reference_ligand_unassigned_reason"]
         if assigned & unassigned.keys() or assigned | unassigned.keys() != rows.keys():
-            raise ValueError(f"OST returned incomplete {metric} assignments")
+            raise ValueError(f"strucsim returned incomplete {metric} assignments")
         for key, reason in unassigned.items():
             rows[key][f"{metric}_unassigned"] = reason[0]
     for row in rows.values():
@@ -151,7 +153,7 @@ def _ligand_rows(
 def _worker_threads() -> None:
     from threadpoolctl import threadpool_limits
 
-    # OST subprocesses inherit these limits; PoseBusters' own pool is disabled.
+    # strucsim subprocesses inherit these limits; PoseBusters' own pool is disabled.
     for variable in (
         "OMP_NUM_THREADS",
         "OPENBLAS_NUM_THREADS",
@@ -177,7 +179,7 @@ def _evaluate_one(
     ligand_chains: tuple[str, ...],
     ligand_options: tuple[str, ...],
     interface_options: tuple[str, ...],
-    ost_executable: str,
+    strucsim_executable: str,
 ) -> dict[str, list[dict[str, Any]]]:
     source, prediction, references = task
     model = Path(source.coordinates) if isinstance(source, StructureInput) else source
@@ -202,13 +204,13 @@ def _evaluate_one(
             continue
         row = {"prediction": prediction, "system_id": ref.system_id, "status": "error"}
         try:
-            native = run_openstructure(
+            native = run_strucsim(
                 model,
                 ref.receptor,
                 details / f"interface-{quote(ref.system_id, safe='._-')}.json",
                 action="compare-structures",
                 options=interface_options,
-                executable=ost_executable,
+                executable=strucsim_executable,
             )
             row.update({key: native[key] for key in _INTERFACE_METRICS})
             row["status"] = "success"
@@ -238,7 +240,7 @@ def _evaluate_one(
         ]
         if prepared is not None:
             try:
-                native = run_openstructure(
+                native = run_strucsim(
                     prepared.receptor,
                     ref.receptor,
                     details / f"ligands-{quote(ref.system_id, safe='._-')}.json",
@@ -250,7 +252,7 @@ def _evaluate_one(
                         "--reference-ligands",
                         *(str(path.resolve()) for path in ref.ligands.values()),
                     ],
-                    executable=ost_executable,
+                    executable=strucsim_executable,
                 )
                 rows = _ligand_rows(
                     native,
@@ -297,7 +299,7 @@ def evaluate_predictions(
     ligand_chains: Sequence[str] = (),
     ligand_options: Sequence[str] = (),
     interface_options: Sequence[str] = (),
-    ost_executable: str | Path = "ost",
+    strucsim_executable: str | Path = "strucsim",
 ) -> dict[str, pd.DataFrame]:
     """Evaluate a CSV/TSV/Parquet input table or reference-ID prediction folders.
 
@@ -309,7 +311,7 @@ def evaluate_predictions(
     A reference ID is a PLINDER system/interface ID, or a four-character PDB ID
     to compare against all its systems/interfaces. Each mmCIF (also .mmcif or
     gzip-compressed) is a separate prediction. Interface comparisons also accept
-    PDB files (.pdb or .pdb.gz), passed directly to OST. For ligand evaluation,
+    PDB files (.pdb or .pdb.gz), passed directly to strucsim. For ligand evaluation,
     pair a receptor PDB/mmCIF with ``model.sdf`` or ``model.ligands/*.sdf``; each
     SDF contains one ligand in the receptor's coordinate frame. An empty ligand
     folder represents zero predicted poses. Otherwise ligands are extracted
@@ -328,7 +330,8 @@ def evaluate_predictions(
 
     CCD/SMILES mappings and ``ligand_chains`` are passed to ``prepare_prediction``
     for every model. ``ligand_options`` and ``interface_options`` pass additional
-    native OST flags to the respective actions.
+    native strucsim flags to the respective actions. Use ``strucsim_executable``
+    to specify a scorer outside ``PATH``.
 
     Returns tables keyed by ``ligands``, ``interfaces``, ``posebusters``, and
     ``failures``; also writes the first three as Parquet and ``failures.tsv``.
@@ -400,7 +403,7 @@ def evaluate_predictions(
         ligand_chains=tuple(ligand_chains),
         ligand_options=tuple(ligand_options),
         interface_options=tuple(interface_options),
-        ost_executable=str(ost_executable),
+        strucsim_executable=str(strucsim_executable),
     )
     with ProcessPoolExecutor(
         max_workers=num_workers,

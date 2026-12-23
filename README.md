@@ -84,8 +84,9 @@ references and returns ligand/interface metrics and PoseBusters checks.
 Search and evaluation use the same structure-table convention.
 
 Custom searches require the corresponding MMseqs2/Foldseek executables.
-For evaluation, install `plinder[eval]` and OpenStructure 2.12.0 or newer;
-see the [installation instructions](https://plinder-org.github.io/plinder/evaluation.html#installation).
+For evaluation, install `plinder[eval]` and [strucsim](https://git.scicore.unibas.ch/schwede/strucsim)
+(OpenStructure is not required); see the
+[installation instructions](https://plinder-org.github.io/plinder/evaluation.html#installation).
 
 ## Releases and local files
 

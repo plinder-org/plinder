@@ -93,6 +93,7 @@ docs = [
 [dependency-groups]
 dev = [
     "plinder[dev,eval,loader,plots]",
+    "strucsim",
     "networkit>11.0",
     "tabulate",
     "pdb-validation",
@@ -101,7 +102,8 @@ dev = [
 ]
 
 [tool.uv.sources]
-pdb-validation = { git = "https://git.scicore.unibas.ch/schwede/ligand-validation.git" }
+strucsim = { git = "https://git.scicore.unibas.ch/schwede/strucsim.git", rev = "679724bd86d471612f1f74f45ff5866ed2b2c4c0" }
+pdb-validation = { git = "https://git.scicore.unibas.ch/schwede/ligand-validation.git", branch = "feat/strucsim-backend" }
 mmpdb = { git = "https://github.com/rdkit/mmpdb.git" }
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 

@@ -49,8 +49,8 @@ def test_cli_forwards_options_and_reports_status(
             "Q",
             "--ligand-options=--min-pep-length 4",
             "--interface-options=--custom-mapping 'A:long chain'",
-            "--ost-executable",
-            "/custom/bin/ost",
+            "--strucsim-executable",
+            "/custom/bin/strucsim",
         ]
     )
     assert code == int(bool(failures))
@@ -65,7 +65,7 @@ def test_cli_forwards_options_and_reports_status(
     assert observed["ligand_chains"] == ["P", "Q"]
     assert observed["ligand_options"] == ["--min-pep-length", "4"]
     assert observed["interface_options"] == ["--custom-mapping", "A:long chain"]
-    assert observed["ost_executable"] == "/custom/bin/ost"
+    assert observed["strucsim_executable"] == "/custom/bin/strucsim"
     assert "ligands: 1 rows" in capsys.readouterr().out
 
 
@@ -105,7 +105,7 @@ import sys
 
 class NoEvaluationPackages(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.')[0] in {'ost', 'posebusters', 'PDBValidation', 'networkit'}:
+        if fullname.split('.')[0] in {'ost', 'strucsim', 'posebusters', 'PDBValidation', 'networkit'}:
             raise ModuleNotFoundError(fullname)
 
 sys.meta_path.insert(0, NoEvaluationPackages())
@@ -119,6 +119,7 @@ runpy.run_module('plinder.eval.cli', run_name='__main__')
     )
     assert "--num-workers" in result.stdout
     assert "--ligand-ccd-codes" in result.stdout
+    assert "--strucsim-executable" in result.stdout
     assert "--prediction_file" not in result.stdout
 
 
