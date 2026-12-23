@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for src/plinder/data/pipeline/pipeline.py: 71.1061%</title>
+    <title>Coverage for src/plinder/data/pipeline/pipeline.py: 69.5260%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
-    <script src="coverage_html_cb_15cffcd0.js" defer></script>
+    <script src="coverage_html_cb_54cfdca1.js" defer></script>
 </head>
 <body class="pyfile">
 <header>
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>src<span class="sep">/</span>plinder<span class="sep">/</span>data<span class="sep">/</span>pipeline<span class="sep">/</span>pipeline.py</b>:
-            <span class="pc_cov">71.1061%</span>
+            <span class="pc_cov">69.5260%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -56,8 +56,8 @@
         </aside>
         <h2>
             <span class="text">377 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">291<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">86<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">286<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">91<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
             <button type="button" class="par run show_par button_toggle_par" value="par" data-shortcut="p" title="Toggle lines partially run">6<span class="text"> partial</span></button>
         </h2>
@@ -66,8 +66,8 @@
             <a id="indexLink" class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
             <a id="nextFileLink" class="nav" href="z_a5e62aaf1ed30b84_public_release_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
-            <a class="nav" href="https://coverage.readthedocs.io/en/7.16.1">coverage.py v7.16.1</a>,
-            created at 2026-10-09 17:16 +0000
+            <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
+            created at 2026-12-23 15:59 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -543,30 +543,30 @@
     <p class="pln"><span class="n"><a id="t459" href="#t459">459</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t460" href="#t460">460</a></span><span class="t">    <span class="op">@</span><span class="nam">utils</span><span class="op">.</span><span class="nam">ingest_flow_control</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t461" href="#t461">461</a></span><span class="t">    <span class="key">def</span> <span class="nam">make_ligand_3d_scores</span><span class="op">(</span><span class="nam">self</span><span class="op">,</span> <span class="nam">batch_indices</span><span class="op">:</span> <span class="nam">list</span><span class="op">[</span><span class="nam">int</span><span class="op">]</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t462" href="#t462">462</a></span><span class="t">        <span class="key">from</span> <span class="nam">plinder</span><span class="op">.</span><span class="nam">data</span><span class="op">.</span><span class="nam">pipeline</span><span class="op">.</span><span class="nam">score</span> <span class="key">import</span> <span class="nam">_ligand_3d_batch</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t462" href="#t462">462</a></span><span class="t">        <span class="key">from</span> <span class="nam">plinder</span><span class="op">.</span><span class="nam">data</span><span class="op">.</span><span class="nam">pipeline</span><span class="op">.</span><span class="nam">score</span> <span class="key">import</span> <span class="nam">_ligand_3d_batch</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t463" href="#t463">463</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t464" href="#t464">464</a></span><span class="t">        <span class="nam">force_update</span> <span class="op">=</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t465" href="#t465">465</a></span><span class="t">            <span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">data</span><span class="op">.</span><span class="nam">force_update</span> <span class="key">or</span> <span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">flow</span><span class="op">.</span><span class="nam">make_batch_scores_force_update</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t466" href="#t466">466</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t467" href="#t467">467</a></span><span class="t">        <span class="key">for</span> <span class="nam">batch_index</span> <span class="key">in</span> <span class="nam">batch_indices</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t468" href="#t468">468</a></span><span class="t">            <span class="nam">pairs</span> <span class="op">=</span> <span class="nam">_ligand_3d_batch</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t469" href="#t469">469</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">plinder_dir</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t470" href="#t470">470</a></span><span class="t">                <span class="nam">batch_index</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t471" href="#t471">471</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">flow</span><span class="op">.</span><span class="nam">make_ligand_3d_scores_batch_size</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t472" href="#t472">472</a></span><span class="t">            <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t473" href="#t473">473</a></span><span class="t">            <span class="nam">tasks</span><span class="op">.</span><span class="nam">make_ligand_3d_scores</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t474" href="#t474">474</a></span><span class="t">                <span class="nam">data_dir</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">plinder_dir</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t475" href="#t475">475</a></span><span class="t">                <span class="nam">pairs</span><span class="op">=</span><span class="nam">pairs</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t476" href="#t476">476</a></span><span class="t">                <span class="nam">batch_index</span><span class="op">=</span><span class="nam">batch_index</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t477" href="#t477">477</a></span><span class="t">                <span class="nam">scorer_cfg</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">scorer</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t478" href="#t478">478</a></span><span class="t">                <span class="nam">force_update</span><span class="op">=</span><span class="nam">force_update</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t479" href="#t479">479</a></span><span class="t">                <span class="nam">scratch_dir</span><span class="op">=</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t480" href="#t480">480</a></span><span class="t">                    <span class="nam">Path</span><span class="op">(</span><span class="nam">tempfile</span><span class="op">.</span><span class="nam">gettempdir</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t481" href="#t481">481</a></span><span class="t">                    <span class="op">/</span> <span class="str">&quot;plinder-ligand-3d-score&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t482" href="#t482">482</a></span><span class="t">                    <span class="op">/</span> <span class="nam">str</span><span class="op">(</span><span class="nam">batch_index</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t483" href="#t483">483</a></span><span class="t">                <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t484" href="#t484">484</a></span><span class="t">                <span class="nam">threads</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">flow</span><span class="op">.</span><span class="nam">make_ligand_3d_scores_cpu</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t485" href="#t485">485</a></span><span class="t">            <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t464" href="#t464">464</a></span><span class="t">        <span class="nam">force_update</span> <span class="op">=</span> <span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t465" href="#t465">465</a></span><span class="t">            <span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">data</span><span class="op">.</span><span class="nam">force_update</span> <span class="key">or</span> <span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">flow</span><span class="op">.</span><span class="nam">make_batch_scores_force_update</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t466" href="#t466">466</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t467" href="#t467">467</a></span><span class="t">        <span class="key">for</span> <span class="nam">batch_index</span> <span class="key">in</span> <span class="nam">batch_indices</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t468" href="#t468">468</a></span><span class="t">            <span class="nam">pairs</span> <span class="op">=</span> <span class="nam">_ligand_3d_batch</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t469" href="#t469">469</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">plinder_dir</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t470" href="#t470">470</a></span><span class="t">                <span class="nam">batch_index</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t471" href="#t471">471</a></span><span class="t">                <span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">flow</span><span class="op">.</span><span class="nam">make_ligand_3d_scores_batch_size</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t472" href="#t472">472</a></span><span class="t">            <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t473" href="#t473">473</a></span><span class="t">            <span class="nam">tasks</span><span class="op">.</span><span class="nam">make_ligand_3d_scores</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t474" href="#t474">474</a></span><span class="t">                <span class="nam">data_dir</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">plinder_dir</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t475" href="#t475">475</a></span><span class="t">                <span class="nam">pairs</span><span class="op">=</span><span class="nam">pairs</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t476" href="#t476">476</a></span><span class="t">                <span class="nam">batch_index</span><span class="op">=</span><span class="nam">batch_index</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t477" href="#t477">477</a></span><span class="t">                <span class="nam">scorer_cfg</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">scorer</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t478" href="#t478">478</a></span><span class="t">                <span class="nam">force_update</span><span class="op">=</span><span class="nam">force_update</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t479" href="#t479">479</a></span><span class="t">                <span class="nam">scratch_dir</span><span class="op">=</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t480" href="#t480">480</a></span><span class="t">                    <span class="nam">Path</span><span class="op">(</span><span class="nam">tempfile</span><span class="op">.</span><span class="nam">gettempdir</span><span class="op">(</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t481" href="#t481">481</a></span><span class="t">                    <span class="op">/</span> <span class="str">&quot;plinder-ligand-3d-score&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t482" href="#t482">482</a></span><span class="t">                    <span class="op">/</span> <span class="nam">str</span><span class="op">(</span><span class="nam">batch_index</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t483" href="#t483">483</a></span><span class="t">                <span class="op">)</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t484" href="#t484">484</a></span><span class="t">                <span class="nam">threads</span><span class="op">=</span><span class="nam">self</span><span class="op">.</span><span class="nam">cfg</span><span class="op">.</span><span class="nam">flow</span><span class="op">.</span><span class="nam">make_ligand_3d_scores_cpu</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis mis2 show_mis"><span class="n"><a id="t485" href="#t485">485</a></span><span class="t">            <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t486" href="#t486">486</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t487" href="#t487">487</a></span><span class="t">    <span class="op">@</span><span class="nam">utils</span><span class="op">.</span><span class="nam">ingest_flow_control</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t488" href="#t488">488</a></span><span class="t">    <span class="key">def</span> <span class="nam">scatter_collate_ligand_3d_scores</span><span class="op">(</span><span class="nam">self</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">list</span><span class="op">[</span><span class="nam">list</span><span class="op">[</span><span class="nam">str</span><span class="op">]</span><span class="op">]</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -1048,8 +1048,8 @@
             <a class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
             <a class="nav" href="z_a5e62aaf1ed30b84_public_release_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
-            <a class="nav" href="https://coverage.readthedocs.io/en/7.16.1">coverage.py v7.16.1</a>,
-            created at 2026-10-09 17:16 +0000
+            <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
+            created at 2026-12-23 15:59 +0000
         </p>
     </div>
 </footer>
