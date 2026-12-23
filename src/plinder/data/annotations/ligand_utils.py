@@ -285,19 +285,28 @@ def _check_stereo_vs_template(
     """
     from plinder.core.structure.smallmols_utils import compare_stereo_to_template
 
-    # Group atoms by (resname, res_id) to handle repeated residue names
-    residue_atoms: dict[tuple[str, int], list[int]] = {}
+    residue_atoms: dict[tuple[str, int, str, str], list[int]] = {}
     for atom in resolved_mol.GetAtoms():
         info = atom.GetPDBResidueInfo()
         if info is None:
             raise ValueError(
                 f"Atom {atom.GetIdx()} in resolved mol has no PDB residue info"
             )
-        key = (info.GetResidueName().strip(), info.GetResidueNumber())
+        key = (
+            info.GetChainId(),
+            info.GetResidueNumber(),
+            info.GetInsertionCode(),
+            info.GetResidueName().strip(),
+        )
         residue_atoms.setdefault(key, []).append(atom.GetIdx())
 
     results: list[bool | None] = []
-    for (resname, res_id), atom_indices in residue_atoms.items():
+    for (
+        chain_id,
+        res_id,
+        insertion_code,
+        resname,
+    ), atom_indices in residue_atoms.items():
         frag = Chem.RWMol(resolved_mol)
         remove = [
             a.GetIdx()
@@ -335,7 +344,9 @@ def _check_stereo_vs_template(
         try:
             results.append(compare_stereo_to_template(fragment_mol, template_mol))
         except Exception as e:
-            LOG.warning(f"Stereo comparison failed for {resname}:{res_id}: {e}")
+            LOG.warning(
+                f"Stereo comparison failed for {chain_id}:{resname}:{res_id}{insertion_code}: {e}"
+            )
             results.append(None)
 
     if not results:
@@ -1339,6 +1350,19 @@ class Ligand(DocBaseModel):
                 "Heavy atoms missing from pocket residues as "
                 "{auth_seq}:{comp_id}:{asym}:{label_seq}:{atom}, the residue address "
                 "of ligand_covalent_linkages",
+            ),
+            (
+                "pocket_modified_residues",
+                "list[str]",
+                "Modified residues in the union of neighboring and interacting "
+                "pocket residues, as {auth_seq}:{comp_id}:{instance}.{asym}:"
+                "{label_seq}>{parent} (details); parent/details as in "
+                "chain_modified_residues. Distinct assembly copies remain distinct.",
+            ),
+            (
+                "pocket_num_modified_residues",
+                "int",
+                "Number of modified pocket residues, counting distinct assembly copies",
             ),
         )
         for suffix, dtype, description in custom_columns:
@@ -2439,6 +2463,31 @@ class Ligand(DocBaseModel):
                     interactions.append(f"{chain}_{residue}_{interaction}")
         return {"ligand_interactions": interactions}
 
+    def get_pocket_modifications(self, chains: dict[str, Chain]) -> list[str]:
+        """Modified pocket residues, retaining parent annotations and chain copies.
+
+        The pocket is the union of neighboring and interacting residues, not
+        the full receptor chain. Residue positions are label_seq_id values;
+        author numbering (including insertion codes) is preserved for display.
+        """
+        modifications: set[str] = set()
+        for instance_chain, numbers in self.pocket_residues.items():
+            asym_id = instance_chain.split(".", maxsplit=1)[-1]
+            chain = chains[asym_id]
+            for modification in chain.modified_residues:
+                auth, comp_id, _, label_and_parent = modification.split(":", maxsplit=3)
+                number = int(label_and_parent.split(">", maxsplit=1)[0])
+                residue = chain.residues.get(number)
+                if (
+                    number in numbers
+                    and residue is not None
+                    and residue.name == comp_id
+                ):
+                    modifications.add(
+                        f"{auth}:{comp_id}:{instance_chain}:{label_and_parent}"
+                    )
+        return sorted(modifications)
+
     def format(self, chains: dict[str, Chain]) -> dict[str, ty.Any]:
         """Serialize ligand annotations to a flat dict for DataFrame export."""
         data: dict[str, ty.Any] = defaultdict(str)
@@ -2494,6 +2543,10 @@ class Ligand(DocBaseModel):
                     for atom_name in residue.unresolved_atom_names
                 )
         data["ligand_pocket_unresolved_atoms"] = sorted(pocket_unresolved)
+        data["ligand_pocket_modified_residues"] = self.get_pocket_modifications(chains)
+        data["ligand_pocket_num_modified_residues"] = len(
+            data["ligand_pocket_modified_residues"]
+        )
         # chains
         data.update(
             {"ligand_auth_id": chains[self.asym_id].auth_id}

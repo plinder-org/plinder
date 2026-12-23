@@ -162,11 +162,19 @@ def _chain_type_from_coordinates(atoms: struc.AtomArray) -> str:
 
 def _sequence_from_coordinates(atoms: struc.AtomArray) -> str:
     """Return the resolved polymer sequence, or an empty string on ambiguity."""
+    from biotite.sequence import ProteinSequence
+
+    from plinder.core.structure.atoms import resn2seq
+
     try:
         sequences, _ = struc.to_sequence(atoms, allow_hetero=True)
     except (IndexError, TypeError, ValueError, struc.BadStructureError):
         return ""
-    return str(sequences[0]) if len(sequences) == 1 else ""
+    if len(sequences) != 1:
+        return ""
+    if isinstance(sequences[0], ProteinSequence):
+        return resn2seq(struc.get_residues(atoms)[1])
+    return str(sequences[0])
 
 
 class _LigandChainClasses(ty.NamedTuple):
