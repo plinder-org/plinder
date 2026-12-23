@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 from argparse import ArgumentParser
+from pathlib import Path
 from textwrap import dedent
 from time import time
 
-from plinder.core.release import RELEASE_PATHS, RELEASE_TABLES
+from plinder.core.release import (
+    RELEASE_PATHS,
+    RELEASE_TABLES,
+    PlinderRelease,
+    prune_pna_contact_shards,
+)
 from plinder.core.utils import cpl
 from plinder.core.utils.config import get_config
 from plinder.core.utils.log import setup_logger
@@ -18,7 +24,11 @@ _DOWNLOAD_GROUPS = (
     (
         "index tables",
         tuple(
-            dict.fromkeys(str(table["artifact"]) for table in RELEASE_TABLES.values())
+            dict.fromkeys(
+                str(table["artifact"])
+                for table in RELEASE_TABLES.values()
+                if not table.get("optional")
+            )
         ),
         False,
     ),
@@ -40,6 +50,11 @@ _DOWNLOAD_GROUPS = (
         True,
     ),
     ("canonical ligand archives", ("ligand_archives",), True),
+    (
+        "protein–nucleic-acid contacts",
+        ("protein_nucleic_acid_contact_manifest",),
+        True,
+    ),
     ("ligand similarities", ("ligand_scores",), True),
     ("protein alignment CIGARs", ("alignment_cigars",), True),
     ("custom-scoring search databases", ("search_databases",), True),
@@ -99,6 +114,20 @@ def download_plinder_cmd(args: list[str] | None = None) -> None:
             continue
         LOG.info(f"syncing {label}")
         for artifact_name in artifact_names:
+            if artifact_name == "protein_nucleic_acid_contact_manifest":
+                release = PlinderRelease()
+                paths = release.fetch_pna_contact_shards(
+                    optional=True, force_progress=large_download
+                )
+                if not paths:
+                    LOG.info("skipping %s (not published for this release)", label)
+                elif not cpl.is_offline():
+                    directory = release.path("protein_nucleic_acid_contacts")
+                    directory.resolve().relative_to(
+                        Path(cfg.data.plinder_dir).resolve()
+                    )
+                    prune_pna_contact_shards(directory, paths)
+                continue
             artifact_path = RELEASE_PATHS[artifact_name]
             if "{" in artifact_path:
                 raise RuntimeError(
